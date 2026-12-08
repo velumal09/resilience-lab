@@ -1,0 +1,8 @@
+{
+  "name": "resilience-lab",
+  "version": "0.1.0",
+  "description": "Browser chaos and failover simulator",
+  "type": "module",
+  "license": "MIT",
+  "scripts": { "test": "node --test" }
+}

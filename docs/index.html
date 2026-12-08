@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resilience Lab</title>
+<style>
+:root{--bg:#fff;--card:#f6f7f9;--fg:#1a1a1a;--mut:#666;--bd:#ddd;--ac:#0b6bcb;--ok:#1a9b4b;--warn:#d98a00;--bad:#d62f2f}
+@media(prefers-color-scheme:dark){:root{--bg:#111;--card:#1b1c1f;--fg:#eee;--mut:#9a9a9a;--bd:#333;--ac:#6cb2ff;--ok:#4cd47c;--warn:#ffb340;--bad:#ff6b6b}}
+*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:760px;margin:0 auto;padding:16px}
+h1{margin:.2em 0}a{color:var(--ac)}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:12px 0}
+button{font:inherit;border:1px solid var(--bd);background:var(--bg);color:var(--fg);border-radius:999px;padding:4px 12px;cursor:pointer;margin:2px}
+button:hover{border-color:var(--ac)}button.bad{border-color:var(--bad);color:var(--bad)}
+label.t{display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0}
+.fleet{display:flex;flex-wrap:wrap;gap:6px;min-height:34px}.pod{width:28px;height:28px;border-radius:6px;background:var(--ok)}
+.pod.hot{background:var(--warn)}.db{padding:4px 10px;border-radius:6px;background:var(--ok);color:#fff;display:inline-block}.db.down{background:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.stat b{display:block;font-size:1.4em}.stat span{color:var(--mut);font-size:.85em}
+canvas{width:100%;height:120px;display:block}.note{color:var(--mut);font-size:.9em}
+</style></head><body>
+<h1>Resilience Lab</h1>
+<p>A tiny service: replicas behind a load balancer, one database. Break things, flip the safety features and watch availability and p95 latency. It runs in your browser. The model is simple on purpose. Read it in <a href="sim.js">sim.js</a>.</p>
+
+<div class="card"><b>Break things</b><br>
+<button class="bad" id="killPod">Kill a replica</button>
+<button class="bad" id="killDb">Kill DB primary</button>
+<button class="bad" id="lat">Add +400 ms latency</button>
+<button class="bad" id="spike">Traffic x3</button>
+<button id="reset">Reset</button></div>
+
+<div class="card"><b>Safety features</b><br>
+<label class="t"><input type="checkbox" id="retries"> Retries</label>
+<label class="t"><input type="checkbox" id="breaker"> Circuit breaker</label>
+<label class="t"><input type="checkbox" id="autoscale"> Autoscaling</label>
+<label class="t"><input type="checkbox" id="failover"> DB failover (5s)</label></div>
+
+<div class="card">
+<div class="fleet" id="fleet"></div>
+<p>Database: <span class="db" id="db">primary up</span> &nbsp; Breaker: <b id="brk">closed</b></p>
+<div class="stats">
+ <div class="stat"><b id="av"></b><span>availability</span></div>
+ <div class="stat"><b id="er"></b><span>error rate</span></div>
+ <div class="stat"><b id="p95"></b><span>p95 latency</span></div>
+ <div class="stat"><b id="ut"></b><span>utilisation</span></div>
+</div>
+<canvas id="cv" width="700" height="120"></canvas>
+<div class="note">Green line: availability %. Orange line: p95 latency (scaled to 1000 ms).</div>
+<p id="say"></p></div>
+
+<script type="module">
+import { createState, step, killReplica, killDbPrimary } from "./sim.js";
+const $ = (id) => document.getElementById(id);
+let s, ctl;
+function reset() { s = createState(); ctl = { spike: 1, latencyMs: 0 }; $("spike").textContent = "Traffic x3"; $("lat").textContent = "Add +400 ms latency"; }
+reset();
+$("killPod").onclick = () => killReplica(s);
+$("killDb").onclick = () => killDbPrimary(s);
+$("lat").onclick = () => { ctl.latencyMs = ctl.latencyMs ? 0 : 400; $("lat").textContent = ctl.latencyMs ? "Remove latency" : "Add +400 ms latency"; };
+$("spike").onclick = () => { ctl.spike = ctl.spike > 1 ? 1 : 3; $("spike").textContent = ctl.spike > 1 ? "Back to normal traffic" : "Traffic x3"; };
+$("reset").onclick = reset;
+function say(r) {
+  if (r.availability >= 99.9) return "Healthy. Everything is served.";
+  if (!r.dbUp) return "The database is down. Most requests fail. Failover would promote the standby in 5 seconds.";
+  if (r.util > 1) return "More traffic than capacity. Requests are dropped. Autoscaling adds replicas, a breaker sheds load.";
+  return "Slow responses are timing out. Retries can help when there is headroom and hurt when there is not.";
+}
+function draw() {
+  const cv = $("cv"), g = cv.getContext("2d"), h = s.history.slice(-70);
+  g.clearRect(0, 0, cv.width, cv.height);
+  const css = getComputedStyle(document.documentElement);
+  const line = (key, color, f) => { g.strokeStyle = css.getPropertyValue(color); g.lineWidth = 2; g.beginPath();
+    h.forEach((r, i) => { const x = i / 69 * cv.width, y = cv.height - 6 - f(r) * (cv.height - 12); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
+  line("availability", "--ok", (r) => r.availability / 100);
+  line("p95", "--warn", (r) => Math.min(1, r.p95 / 1000));
+}
+function tick() {
+  const r = step(s, { ...ctl, retries: $("retries").checked, breaker: $("breaker").checked,
+    autoscale: $("autoscale").checked, failover: $("failover").checked });
+  const fleet = $("fleet"); fleet.innerHTML = "";
+  for (let i = 0; i < r.replicas; i++) { const d = document.createElement("div"); d.className = "pod" + (r.util > 0.9 ? " hot" : ""); fleet.appendChild(d); }
+  if (!r.replicas) fleet.textContent = "No replicas running";
+  $("db").textContent = r.dbUp ? "primary up" : "primary DOWN"; $("db").className = "db" + (r.dbUp ? "" : " down");
+  $("brk").textContent = r.breaker;
+  $("av").textContent = r.availability.toFixed(1) + "%"; $("er").textContent = r.errorRate.toFixed(1) + "%";
+  $("p95").textContent = r.p95 + " ms"; $("ut").textContent = isFinite(r.util) ? Math.round(r.util * 100) + "%" : "n/a";
+  $("say").textContent = say(r); draw();
+}
+tick(); setInterval(tick, 700);
+</script></body></html>
