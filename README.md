@@ -33,7 +33,7 @@ Same service (4 replicas at 70% load), a few seconds after the break:
 
 ## What is in it
 
-33 real failure scenarios with a detailed explanation of each: what you see, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs and a short interview answer. 18 of them are runnable. Break it, watch it, then turn on the fix. Read them all in [SCENARIOS.md](SCENARIOS.md).
+33 real failure scenarios with a detailed explanation of each: what you see, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs and a short interview answer. 16 of them are runnable. Break it, watch it, then turn on the fix. Read them all in [SCENARIOS.md](SCENARIOS.md).
 
 | Area | Scenarios |
 |---|---|
