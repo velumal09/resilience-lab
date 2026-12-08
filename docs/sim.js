@@ -1,101 +1,198 @@
-// Deterministic tick-based model of a small web service: N replicas plus one database.
-// One tick = one second. No randomness, so every run of a scenario gives the same result.
+// Deterministic tick-based model of a small API service.
+// Parts: replicas behind a load balancer, a worker thread pool, a carrier-style third party,
+// a cache, a database with a connection limit, DNS, NAT, a queue with consumers, and deploys.
+// One tick is one second. No randomness, so a scenario always gives the same result.
 
 export const DEFAULTS = {
-  baseRps: 280,        // normal traffic (70% utilisation with 4 replicas)
-  cap: 100,            // requests per second one replica can serve
-  replicas: 4,         // baseline replica count
-  maxReplicas: 12,     // autoscaler ceiling
-  baseLatency: 60,     // ms at low load
-  timeout: 1000,       // client timeout in ms
-  dbFailoverTicks: 5,  // seconds to promote the standby
-  dbShare: 0.8,        // share of requests that need the database
+  baseRps: 280,          // normal traffic, 70% utilisation with 4 replicas
+  cap: 100,              // requests per second one replica can serve
+  replicas: 4,
+  maxReplicas: 12,
+  baseLatency: 60,       // ms at low load
+  timeout: 1000,         // client timeout in ms
+  dbFailoverTicks: 5,
+  readShare: 0.5,        // share of requests that are cacheable reads
+  writeShare: 0.3,       // share that always needs the database
+  cacheHit: 0.9,
+  dbCap: 320,            // database queries per second
+  maxConn: 150,          // database max connections
+  connPerReplica: 10,
+  threadsPerReplica: 20,
+  carrierShare: 0.3,     // share of requests that call the third party
+  carrierLatency: 150,   // ms
+  dnsCap: 1000,          // DNS queries per second the cluster resolver handles
+  natCap: 1500,          // new outbound connections per second through NAT
+  msgRate: 100,          // queue messages per second
+  consumers: 4,
+  perConsumer: 30,       // messages per second per consumer
+  maxConsumers: 20,
+  noisyExtra: 700,       // extra rps from a noisy tenant
 };
 
+// Mitigations. All off by default. A scenario sets some of these as its fix.
 export const CONTROLS = {
-  spike: 1,            // traffic multiplier
-  latencyMs: 0,        // injected latency
-  retries: false,
-  breaker: false,
-  autoscale: false,
-  failover: false,
+  spike: 1, latencyMs: 0, queueSpike: 1,
+  retries: false, retryBudget: false, retryJitter: false, breaker: false,
+  autoscale: false, prescale: false, failover: false, timeouts: false, bulkhead: false,
+  loadShed: false, coalesce: false, pooler: false, dbIndex: false,
+  keda: false, dlq: false, nodeLocalDns: false, keepAlive: false,
+  canary: false, rollback: false, multiAz: false, tenantLimit: false,
 };
 
 export function createState(cfg = {}) {
   const c = { ...DEFAULTS, ...cfg };
   return {
     cfg: c, t: 0, replicas: c.replicas, dbUp: true, dbDownTicks: 0,
-    breaker: "closed", breakerTicks: 0, lastErr: 0, history: [],
+    breaker: "closed", breakerTicks: 0, lastErr: 0,
+    cacheHit: c.cacheHit, consumers: c.consumers, backlog: 0, poisonTicks: 0,
+    faults: {}, deployTicks: 0, lastCtl: {}, history: [],
   };
 }
 
-export function killReplica(s) { s.replicas = Math.max(0, s.replicas - 1); }
-export function killDbPrimary(s) { s.dbUp = false; s.dbDownTicks = 0; }
+// Breakages. Each is a one-shot event or a standing fault.
+export function applyFault(s, name) {
+  const f = s.faults;
+  switch (name) {
+    case "killReplica": s.replicas = Math.max(0, s.replicas - 1); break;
+    case "killDb": s.dbUp = false; s.dbDownTicks = 0; break;
+    case "flushCache": s.cacheHit = 0; break;
+    case "azLoss": s.replicas = Math.max(0, s.replicas - Math.round(s.replicas * (s.lastCtl.multiAz ? 1 / 3 : 1 / 2))); break;
+    case "badDeploy": f.badDeploy = true; s.deployTicks = 0; break;
+    case "poison": f.poison = true; s.poisonTicks = 0; break;
+    default: f[name] = true;
+  }
+}
+export const killReplica = (s) => applyFault(s, "killReplica");
+export const killDbPrimary = (s) => applyFault(s, "killDb");
+
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const over = (demand, cap) => (demand <= cap ? 0 : cap <= 0 ? 1 : 1 - cap / demand);
+const round = (x) => Math.round(x * 100) / 100;
 
 export function step(s, ctl = {}) {
-  const c = s.cfg;
+  const c = s.cfg, f = s.faults;
   const k = { ...CONTROLS, ...ctl };
+  s.lastCtl = k;
   const load = c.baseRps * k.spike;
 
-  if (k.autoscale) {
-    const target = Math.min(c.maxReplicas, Math.max(c.replicas, Math.ceil(load / (c.cap * 0.6))));
-    if (s.replicas < target) s.replicas++;
-    else if (s.replicas > target) s.replicas--;
+  // ---- deploys: a bad version fails 40% of the requests it serves
+  if (f.badDeploy) {
+    s.deployTicks++;
+    if (k.rollback || (k.canary && s.deployTicks > 3)) f.badDeploy = false;
   }
+  const badShare = f.badDeploy ? (k.canary ? 0.1 : 1) : 0;
+  const deployFail = badShare * 0.4;
 
+  // ---- scaling. The autoscaler adds one replica per tick. Prescaling runs at max.
+  if (k.autoscale || k.prescale) {
+    const floor = k.prescale ? c.maxReplicas : c.replicas;
+    const target = Math.min(c.maxReplicas, Math.max(floor, Math.ceil(load / (c.cap * 0.6))));
+    if (s.replicas < target) s.replicas = k.prescale ? target : s.replicas + 1;
+    else if (s.replicas > target && !k.prescale) s.replicas--;
+  }
+  const eff = s.replicas * (k.multiAz ? 1.5 : 1);   // N+1 per zone means running with headroom
+
+  // ---- database failover
   if (!s.dbUp && k.failover) {
     s.dbDownTicks++;
     if (s.dbDownTicks >= c.dbFailoverTicks) { s.dbUp = true; s.dbDownTicks = 0; }
   }
 
-  // Circuit breaker: when open it sheds 90% of traffic with a fast failure.
-  let offered = load;
-  let shed = 0;
-  if (k.breaker && s.breaker === "open") {
-    shed = load * 0.9;
-    offered = load - shed;
-  }
+  // ---- circuit breaker sheds most traffic with a fast failure
+  let offered = load, shed = 0;
+  if (k.breaker && s.breaker === "open") { shed = load * 0.9; offered = load - shed; }
 
-  // Retries multiply traffic when things are failing (a retry storm).
-  const amp = k.retries ? 1 + Math.min(2, s.lastErr * 2) : 1;
-  const arrivals = offered * amp;
-  const capacity = s.replicas * c.cap;
+  // ---- retries multiply traffic. A budget caps the extra load. Jitter spreads it out.
+  let amp = 1;
+  if (k.retries) amp = 1 + Math.min(k.retryBudget ? 0.1 : 2, s.lastErr * (k.retryJitter ? 1 : 2));
+  let arrivals = offered * amp;
+
+  // ---- noisy tenant: extra traffic from one customer
+  arrivals += f.noisyTenant ? (k.tenantLimit ? 50 : c.noisyExtra) : 0;
+
+  // ---- load shedding: serve what fits, reject the rest immediately
+  const capacity = eff * c.cap;
+  let shedLoad = 0;
+  if (k.loadShed && arrivals > capacity * 0.7) { shedLoad = arrivals - capacity * 0.7; arrivals = capacity * 0.7; }
   const util = capacity > 0 ? arrivals / capacity : Infinity;
 
-  const served = Math.min(arrivals, capacity);
-  const overloadFail = arrivals > 0 ? 1 - served / arrivals : 0;
-  const dbFail = s.dbUp ? 0 : c.dbShare;
-  const lat = capacity > 0 ? c.baseLatency / (1 - Math.min(util, 0.95)) + k.latencyMs : c.timeout * 2;
+  // ---- latency (queueing curve) and timeouts
+  const slowDb = f.slowQuery && !k.dbIndex ? 600 : 0;
+  const lat = capacity > 0 ? c.baseLatency / (1 - Math.min(util, 0.95)) + k.latencyMs + slowDb : c.timeout * 2;
   const p95Raw = lat * 2;
   const timeoutFail = p95Raw > c.timeout ? Math.min(1, (p95Raw - c.timeout) / c.timeout) : 0;
-
-  // Retries rescue transient timeouts. They do not rescue a dead database or lost capacity.
   const transient = k.retries ? Math.pow(timeoutFail, 3) : timeoutFail;
-  const inner = capacity > 0 ? 1 - (1 - dbFail) * (1 - overloadFail) * (1 - transient) : 1;
+  const overloadFail = arrivals > 0 ? over(arrivals, capacity) : 0;
 
-  const shedShare = load > 0 ? shed / load : 0;
-  const userFail = shedShare + (1 - shedShare) * inner;
+  // ---- cache and database
+  const miss = 1 - s.cacheHit;
+  const stampede = k.coalesce ? 1 : 1 + 2 * miss;           // duplicate fetches for the same key
+  const dbLoad = arrivals * (c.readShare * miss * stampede + c.writeShare);
+  const dbCap = c.dbCap * (f.slowQuery && !k.dbIndex ? 0.15 : 1);
+  const conns = k.pooler ? 20 : eff * c.connPerReplica;
+  const maxConn = f.lowMaxConn ? 40 : c.maxConn;
+  let dbOver = over(dbLoad, dbCap);
+  if (dbOver > 0.2) dbOver = over(dbLoad, dbCap * 0.5);   // a saturated database thrashes and gets slower
+  const dbBad = s.dbUp ? Math.max(dbOver, over(conns, maxConn)) : 1;
+  const dbNeed = c.writeShare + c.readShare * miss;
+  const dbFail = dbNeed * dbBad;
+  if (s.cacheHit < c.cacheHit) s.cacheHit = Math.min(c.cacheHit, s.cacheHit + 0.04);
+
+  // ---- worker threads and the third party (Little's law: threads = rate x time held)
+  const workers = eff * c.threadsPerReplica;
+  const carrierLat = f.carrierSlow ? 10000 : c.carrierLatency;
+  const hold = k.timeouts ? Math.min(carrierLat, 800) : carrierLat;
+  const cs = c.carrierShare;
+  const dLocal = arrivals * (1 - cs) * (lat / 1000), dCar = arrivals * cs * (hold / 1000);
+  const carrierDown = carrierLat > c.timeout;
+  const threadFail = k.bulkhead
+    ? (1 - cs) * over(dLocal, workers * (1 - cs)) + cs * (carrierDown ? 0 : over(dCar, workers * cs))
+    : over(dLocal + dCar, workers);
+  const carrierFail = carrierDown ? cs : 0;
+
+  // ---- DNS and NAT
+  const lookups = (f.dnsAmplify ? 6 : 1) / (k.nodeLocalDns ? 8 : 1);
+  const dnsFail = over(arrivals * lookups, c.dnsCap);
+  const natFail = over(arrivals * (k.keepAlive ? 0.05 : 1), f.natTight ? 150 : c.natCap);
+
+  // ---- combine
+  const inner = capacity > 0
+    ? 1 - (1 - dbFail) * (1 - overloadFail) * (1 - transient) * (1 - threadFail)
+        * (1 - carrierFail) * (1 - deployFail) * (1 - dnsFail) * (1 - natFail)
+    : 1;
+  const shedAll = (shed + shedLoad) / Math.max(1, load);
+  const userFail = clamp01(shedAll + (1 - shedAll) * inner);
 
   if (k.breaker) {
     if (s.breaker === "closed" && inner > 0.5) { s.breaker = "open"; s.breakerTicks = 5; }
     else if (s.breaker === "open" && --s.breakerTicks <= 0) s.breaker = "half";
     else if (s.breaker === "half") s.breaker = inner < 0.2 ? "closed" : "open";
     if (s.breaker === "open" && s.breakerTicks <= 0) s.breakerTicks = 5;
-  } else {
-    s.breaker = "closed";
-  }
-
+  } else s.breaker = "closed";
   s.lastErr = inner;
+
+  // ---- queue and consumers (async side, separate from API availability)
+  const produce = c.msgRate * k.queueSpike;
+  if (k.keda) {
+    const want = Math.min(c.maxConsumers, Math.ceil((produce + s.backlog / 30) / c.perConsumer));
+    if (s.consumers < want) s.consumers = Math.min(want, s.consumers + 2);
+    else if (s.consumers > want && s.backlog < 1) s.consumers--;
+  }   // a CPU-based HPA does not scale consumers: they wait on I/O, so CPU stays low
+  let poisoned = 0;
+  if (f.poison) { s.poisonTicks++; if (k.dlq && s.poisonTicks > 3) f.poison = false; else poisoned = 1; }
+  const consumeCap = Math.max(0, s.consumers - poisoned) * c.perConsumer;
+  const consumed = Math.min(consumeCap, produce + s.backlog);
+  s.backlog = Math.max(0, s.backlog + produce - consumed);
+  const lag = consumeCap > 0 ? s.backlog / consumeCap : s.backlog > 0 ? 9999 : 0;
+
   s.t++;
   const row = {
-    t: s.t,
-    replicas: s.replicas,
-    dbUp: s.dbUp,
-    breaker: s.breaker,
-    util,
-    availability: round(100 * (1 - userFail)),
-    errorRate: round(100 * userFail),
-    p95: Math.round(shedShare > 0.5 ? 20 : Math.min(p95Raw, c.timeout)),
+    t: s.t, replicas: s.replicas, dbUp: s.dbUp, breaker: s.breaker, util,
+    availability: round(100 * (1 - userFail)), errorRate: round(100 * userFail),
+    p95: Math.round(shedAll > 0.5 ? 20 : Math.min(p95Raw, c.timeout)),
+    cacheHit: round(s.cacheHit), dbLoad: Math.round(dbLoad), conns: Math.round(conns),
+    threadUse: workers > 0 ? round((dLocal + dCar) / workers) : 9,
+    backlog: Math.round(s.backlog), lagSec: Math.min(9999, round(lag)), consumers: s.consumers,
   };
   s.history.push(row);
   return row;
@@ -107,4 +204,17 @@ export function run(s, ctl, ticks) {
   return r;
 }
 
-function round(x) { return Math.round(x * 100) / 100; }
+// Run a scenario: baseline controls, apply the faults, run, and return the scored metric.
+// With avg=true the score is the mean over the whole run, otherwise the mean of the last 3 ticks.
+export function runScenario(sc, withFix) {
+  const s = createState(sc.sim.cfg || {});
+  const base = { ...(sc.sim.ctl || {}) };
+  const ctl = withFix ? { ...base, ...sc.sim.fix } : base;
+  run(s, { ...ctl, spike: 1, queueSpike: 1 }, 3);
+  for (const f of sc.sim.faults || []) applyFault(s, f);
+  const rows = [];
+  for (let i = 0; i < (sc.sim.ticks ?? 30); i++) rows.push(step(s, ctl));
+  const key = sc.sim.metric || "availability";
+  const tail = sc.sim.avg ? rows : rows.slice(-3);
+  return tail.reduce((a, r) => a + r[key], 0) / tail.length;
+}

@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml)
 
-A browser chaos and failover simulator. Kill replicas, kill the database, add latency, spike traffic. Then turn retries, a circuit breaker, autoscaling and DB failover on and off to see what each one really does. [Try it](https://velumal09.github.io/resilience-lab/).
+A browser chaos and failover simulator. Break a service in the ways real services break, then apply the fix and see why it works. Pick a scenario or use free play. [Try it](https://velumal09.github.io/resilience-lab/).
 
 ## The problem
 
@@ -21,27 +21,37 @@ python3 -m http.server -d docs 8000
 
 ## Example output
 
-Same service, 8 seconds in, from the model tests and a quick script (4 replicas at 70% load):
+Same service (4 replicas at 70% load), a few seconds after the break:
 
-| Scenario | Availability | p95 |
+| Scenario | Broken | Fixed |
 |---|---|---|
-| Healthy | 100% | 400 ms |
-| DB primary dead, no failover | 20% | 400 ms |
-| DB primary dead, failover on | 100% after 5 s | 400 ms |
-| Traffic x3, no autoscaling | 0% | 1000 ms (timeouts) |
-| Traffic x3, autoscaling on | 100% (12 replicas) | 400 ms |
+| One carrier takes 10 s | 6% available | 70% (the share that does not use that carrier), via bulkheads and timeouts |
+| Traffic x3 on a fixed fleet | 0% | 33% with load shedding, 100% with autoscaling |
+| Slow query | 14% | 100% with the index |
+| DB primary dead | 65% | 100% with failover |
+| Queue message rate x3 | 58 s lag | 0 s with KEDA |
 
-## What it teaches
+## What is in it
 
-- Retries rescue slow requests when there is headroom. With tight capacity they add load and cause a retry storm.
-- Retries do nothing for a dead database.
-- A circuit breaker turns slow failures into fast ones and protects capacity. It does not fix the cause.
-- Autoscaling takes one replica per second, so a sudden spike still hurts for a while.
-- Failover turns a long outage into a short one.
+33 real failure scenarios with a detailed explanation of each: what you see, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs and a short interview answer. 18 of them are runnable. Break it, watch it, then turn on the fix. Read them all in [SCENARIOS.md](SCENARIOS.md).
+
+| Area | Scenarios |
+|---|---|
+| Compute and scaling | HPA too slow for a burst, fixed fleet, overload collapse and load shedding, OOMKilled, CPU throttling, pods stuck Pending |
+| Networking | DNS amplification (ndots), NAT port exhaustion, zone loss, 502s on deploy, TLS expiry |
+| Database | primary failure, connection exhaustion when autoscaling, slow query, replica lag, migration locks |
+| Cache | stampede, hard dependency and hot key |
+| Threads and dependencies | one slow carrier starves every thread (bulkheads), retry storms, timeout budgets |
+| Queues and async | lag with KEDA vs CPU HPA, poison messages and DLQ, duplicates and idempotency, backpressure |
+| Isolation and blast radius | noisy tenant, shared control plane and cells |
+| Releases and change | bad deploy and canary, config pushes |
+| Operations | alert fatigue and burn-rate alerts, untested restores, secret rotation, error budget policy |
+
+The tests run every runnable scenario twice, broken and fixed, and check that the break hurts and the fix works. The story and the model cannot drift apart.
 
 ## Design notes
 
-- `docs/sim.js` is a pure, deterministic model. One tick is one second and there is no randomness, so a scenario always gives the same result and is easy to test.
+- `docs/scenarios.js` is the catalog. `docs/sim.js` is a pure, deterministic model. One tick is one second and there is no randomness, so a scenario always gives the same result and is easy to test.
 - Latency grows as `base / (1 - utilisation)`, a simple queueing curve. Past the client timeout, requests fail.
 - Retries add traffic in proportion to the last error rate. They rescue only timeout failures.
 - The UI is plain HTML and one module. No build step, no dependencies.

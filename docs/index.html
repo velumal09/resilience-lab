@@ -3,82 +3,135 @@
 <title>Resilience Lab</title>
 <style>
 :root{color-scheme:dark;--bg:#111;--card:#1b1c1f;--fg:#eee;--mut:#9a9a9a;--bd:#333;--ac:#6cb2ff;--ok:#4cd47c;--warn:#ffb340;--bad:#ff6b6b}
-*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:760px;margin:0 auto;padding:16px}
-h1{margin:.2em 0}a{color:var(--ac)}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:12px 0}
+*{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:900px;margin:0 auto;padding:16px}
+h1{margin:.2em 0}h2{margin:.2em 0 .4em}h3{margin:1em 0 .2em;font-size:1em;color:var(--ac);text-transform:uppercase;letter-spacing:.04em}
+a{color:var(--ac)}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:12px 0}
 button{font:inherit;border:1px solid var(--bd);background:var(--bg);color:var(--fg);border-radius:999px;padding:4px 12px;cursor:pointer;margin:2px}
-button:hover{border-color:var(--ac)}button.bad{border-color:var(--bad);color:var(--bad)}
+button:hover{border-color:var(--ac)}button.bad{border-color:var(--bad);color:var(--bad)}button.good{border-color:var(--ok);color:var(--ok)}
+button.on{background:var(--ac);color:#000;border-color:var(--ac)}
+.tabs button{border-radius:8px 8px 0 0}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.item{border:1px solid var(--bd);border-radius:10px;padding:8px 10px;cursor:pointer;background:var(--bg)}
+.item:hover,.item.sel{border-color:var(--ac)}.item small{color:var(--mut);display:block}
+.tag{font-size:.75em;border:1px solid var(--bd);border-radius:6px;padding:0 6px;color:var(--mut);margin-left:6px}
+.tag.run{color:var(--ok);border-color:var(--ok)}
 label.t{display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0}
-.fleet{display:flex;flex-wrap:wrap;gap:6px;min-height:34px}.pod{width:28px;height:28px;border-radius:6px;background:var(--ok)}
-.pod.hot{background:var(--warn)}.db{padding:4px 10px;border-radius:6px;background:var(--ok);color:#fff;display:inline-block}.db.down{background:var(--bad)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.stat b{display:block;font-size:1.4em}.stat span{color:var(--mut);font-size:.85em}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}.stat b{display:block;font-size:1.25em}.stat span{color:var(--mut);font-size:.8em}
 canvas{width:100%;height:120px;display:block}.note{color:var(--mut);font-size:.9em}
+.say{border-left:3px solid var(--ok);padding-left:10px;color:var(--fg)}.sect p{margin:.2em 0}
+.banner{padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--bd);margin:8px 0}
 </style></head><body>
 <h1>Resilience Lab</h1>
-<p>A tiny service: replicas behind a load balancer, one database. Break things, flip the safety features and watch availability and p95 latency. It runs in your browser. The model is simple on purpose. Read it in <a href="sim.js">sim.js</a>.</p>
+<p>Real SRE failures, why they happen, and the fix for each. 30+ scenarios across scaling, networking, databases, caches, threads, queues, isolation and releases. Many are runnable: break it, watch it, then turn on the fix. The model is small on purpose, see <a href="sim.js">sim.js</a>. Running example: an e-commerce shipping API that calls carrier APIs.</p>
+<div class="tabs"><button id="tabLib" class="on">Scenario library</button><button id="tabPlay">Free play</button></div>
 
-<div class="card"><b>Break things</b><br>
-<button class="bad" id="killPod">Kill a replica</button>
-<button class="bad" id="killDb">Kill DB primary</button>
-<button class="bad" id="lat">Add +400 ms latency</button>
-<button class="bad" id="spike">Traffic x3</button>
-<button id="reset">Reset</button></div>
-
-<div class="card"><b>Safety features</b><br>
-<label class="t"><input type="checkbox" id="retries"> Retries</label>
-<label class="t"><input type="checkbox" id="breaker"> Circuit breaker</label>
-<label class="t"><input type="checkbox" id="autoscale"> Autoscaling</label>
-<label class="t"><input type="checkbox" id="failover"> DB failover (5s)</label></div>
-
-<div class="card">
-<div class="fleet" id="fleet"></div>
-<p>Database: <span class="db" id="db">primary up</span> &nbsp; Breaker: <b id="brk">closed</b></p>
-<div class="stats">
- <div class="stat"><b id="av"></b><span>availability</span></div>
- <div class="stat"><b id="er"></b><span>error rate</span></div>
- <div class="stat"><b id="p95"></b><span>p95 latency</span></div>
- <div class="stat"><b id="ut"></b><span>utilisation</span></div>
+<div id="lib">
+  <div class="card"><div id="cats"></div><div class="list" id="list" style="margin-top:8px"></div></div>
+  <div id="detail"></div>
 </div>
-<canvas id="cv" width="700" height="120"></canvas>
-<div class="note">Green line: availability %. Orange line: p95 latency (scaled to 1000 ms).</div>
-<p id="say"></p></div>
+
+<div id="play" hidden>
+  <div class="card"><b>Break things</b><br><span id="faults"></span><br>
+    <label class="t"><input type="range" id="spikeR" min="1" max="5" value="1"> traffic x<b id="spikeV">1</b></label>
+    <label class="t"><input type="range" id="qR" min="1" max="5" value="1"> message rate x<b id="qV">1</b></label>
+    <label class="t"><input type="range" id="latR" min="0" max="800" step="50" value="0"> extra latency <b id="latV">0</b> ms</label>
+    <button id="resetPlay">Reset</button></div>
+  <div class="card"><b>Fixes and safety features</b><br><span id="toggles"></span></div>
+</div>
+
+<div class="card" id="runner" hidden>
+  <div id="rtitle"></div>
+  <div class="stats">
+    <div class="stat"><b id="av"></b><span>availability</span></div>
+    <div class="stat"><b id="p95"></b><span>p95 latency</span></div>
+    <div class="stat"><b id="rep"></b><span>replicas</span></div>
+    <div class="stat"><b id="ut"></b><span>utilisation</span></div>
+    <div class="stat"><b id="dbl"></b><span>DB queries/s</span></div>
+    <div class="stat"><b id="ch"></b><span>cache hit</span></div>
+    <div class="stat"><b id="thr"></b><span>thread pool use</span></div>
+    <div class="stat"><b id="lag"></b><span>queue lag</span></div>
+  </div>
+  <canvas id="cv" width="800" height="120"></canvas>
+  <div class="note">Green: availability. Orange: p95 latency (to 1000 ms). Blue: queue lag (to 60 s).</div>
+  <div id="verdict" class="banner"></div>
+</div>
 
 <script type="module">
-import { createState, step, killReplica, killDbPrimary } from "./sim.js";
+import { createState, step, applyFault, run, CONTROLS } from "./sim.js";
+import { SCENARIOS, CATEGORIES } from "./scenarios.js";
 const $ = (id) => document.getElementById(id);
-let s, ctl;
-function reset() { s = createState(); ctl = { spike: 1, latencyMs: 0 }; $("spike").textContent = "Traffic x3"; $("lat").textContent = "Add +400 ms latency"; }
-reset();
-$("killPod").onclick = () => killReplica(s);
-$("killDb").onclick = () => killDbPrimary(s);
-$("lat").onclick = () => { ctl.latencyMs = ctl.latencyMs ? 0 : 400; $("lat").textContent = ctl.latencyMs ? "Remove latency" : "Add +400 ms latency"; };
-$("spike").onclick = () => { ctl.spike = ctl.spike > 1 ? 1 : 3; $("spike").textContent = ctl.spike > 1 ? "Back to normal traffic" : "Traffic x3"; };
-$("reset").onclick = reset;
-function say(r) {
-  if (r.availability >= 99.9) return "Healthy. Everything is served.";
-  if (!r.dbUp) return "The database is down. Most requests fail. Failover would promote the standby in 5 seconds.";
-  if (r.util > 1) return "More traffic than capacity. Requests are dropped. Autoscaling adds replicas, a breaker sheds load.";
-  return "Slow responses are timing out. Retries can help when there is headroom and hurt when there is not.";
+const LABEL = { retries: "Retries", retryBudget: "Retry budget", retryJitter: "Retry jitter", breaker: "Circuit breaker", autoscale: "Autoscaling (HPA)", prescale: "Pre-scale", failover: "DB failover", timeouts: "Tight timeouts", bulkhead: "Bulkheads", loadShed: "Load shedding", coalesce: "Single flight cache", pooler: "DB pooler", dbIndex: "Index added", keda: "KEDA on lag", dlq: "Dead-letter queue", nodeLocalDns: "NodeLocal DNS", keepAlive: "Keep-alive", canary: "Canary rollout", rollback: "Rollback", multiAz: "3 zones + headroom", tenantLimit: "Tenant limits" };
+const FAULTS = { killReplica: "Kill a replica", killDb: "Kill DB primary", flushCache: "Flush the cache", azLoss: "Lose a zone", badDeploy: "Bad deploy", poison: "Poison message", carrierSlow: "Slow carrier", slowQuery: "Slow query", lowMaxConn: "Low DB connection limit", dnsAmplify: "DNS amplification", natTight: "Tight NAT", noisyTenant: "Noisy tenant" };
+let s, base = {}, fixCtl = {}, fixOn = false, mode = null, cur = null, timer = null, chosenCat = "All", extra = {};
+
+function stop() { clearInterval(timer); timer = null; }
+function start(cfg, baseCtl, faults, fixOnStart) {
+  stop(); s = createState(cfg || {}); base = { ...baseCtl }; fixOn = !!fixOnStart; $("runner").hidden = false;
+  run(s, { ...ctl(), spike: 1, queueSpike: 1 }, 3);
+  for (const f of faults || []) applyFault(s, f);
+  tick(); timer = setInterval(tick, 600);
+}
+function ctl() { return { ...base, ...(fixOn ? fixCtl : {}), ...(mode === "play" ? extra : {}) }; }
+function tick() {
+  const r = step(s, ctl());
+  $("av").textContent = r.availability.toFixed(1) + "%"; $("p95").textContent = r.p95 + " ms";
+  $("rep").textContent = r.replicas; $("ut").textContent = isFinite(r.util) ? Math.round(r.util * 100) + "%" : "n/a";
+  $("dbl").textContent = r.dbLoad; $("ch").textContent = Math.round(r.cacheHit * 100) + "%";
+  $("thr").textContent = Math.round(r.threadUse * 100) + "%"; $("lag").textContent = r.lagSec >= 9999 ? "stuck" : r.lagSec.toFixed(0) + " s";
+  const good = r.availability >= 99 && r.lagSec < 5;
+  $("verdict").textContent = good ? "Healthy." : (cur && mode === "lib" ? (fixOn ? "Fix is on. Watch it recover." : "Degraded. Read the explanation, then turn on the fix.") : "Degraded.");
+  draw();
 }
 function draw() {
-  const cv = $("cv"), g = cv.getContext("2d"), h = s.history.slice(-70);
+  const cv = $("cv"), g = cv.getContext("2d"), h = s.history.slice(-80), css = getComputedStyle(document.documentElement);
   g.clearRect(0, 0, cv.width, cv.height);
-  const css = getComputedStyle(document.documentElement);
-  const line = (key, color, f) => { g.strokeStyle = css.getPropertyValue(color); g.lineWidth = 2; g.beginPath();
-    h.forEach((r, i) => { const x = i / 69 * cv.width, y = cv.height - 6 - f(r) * (cv.height - 12); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
-  line("availability", "--ok", (r) => r.availability / 100);
-  line("p95", "--warn", (r) => Math.min(1, r.p95 / 1000));
+  const line = (color, f) => { g.strokeStyle = css.getPropertyValue(color); g.lineWidth = 2; g.beginPath();
+    h.forEach((r, i) => { const x = i / 79 * cv.width, y = cv.height - 6 - Math.min(1, f(r)) * (cv.height - 12); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
+  line("--ok", (r) => r.availability / 100); line("--warn", (r) => r.p95 / 1000); line("--ac", (r) => r.lagSec / 60);
 }
-function tick() {
-  const r = step(s, { ...ctl, retries: $("retries").checked, breaker: $("breaker").checked,
-    autoscale: $("autoscale").checked, failover: $("failover").checked });
-  const fleet = $("fleet"); fleet.innerHTML = "";
-  for (let i = 0; i < r.replicas; i++) { const d = document.createElement("div"); d.className = "pod" + (r.util > 0.9 ? " hot" : ""); fleet.appendChild(d); }
-  if (!r.replicas) fleet.textContent = "No replicas running";
-  $("db").textContent = r.dbUp ? "primary up" : "primary DOWN"; $("db").className = "db" + (r.dbUp ? "" : " down");
-  $("brk").textContent = r.breaker;
-  $("av").textContent = r.availability.toFixed(1) + "%"; $("er").textContent = r.errorRate.toFixed(1) + "%";
-  $("p95").textContent = r.p95 + " ms"; $("ut").textContent = isFinite(r.util) ? Math.round(r.util * 100) + "%" : "n/a";
-  $("say").textContent = say(r); draw();
+
+// ---- library
+function renderList() {
+  const cats = $("cats"); cats.innerHTML = "";
+  for (const c of ["All", ...CATEGORIES]) { const b = document.createElement("button"); b.textContent = c; if (c === chosenCat) b.className = "on"; b.onclick = () => { chosenCat = c; renderList(); }; cats.appendChild(b); }
+  const list = $("list"); list.innerHTML = "";
+  for (const sc of SCENARIOS.filter((x) => chosenCat === "All" || x.category === chosenCat)) {
+    const d = document.createElement("div"); d.className = "item" + (cur && cur.id === sc.id ? " sel" : "");
+    d.innerHTML = `<b>${sc.title}</b><small>${sc.category}<span class="tag ${sc.sim ? "run" : ""}">${sc.sim ? "runnable" : "explained"}</span></small>`;
+    d.onclick = () => select(sc); list.appendChild(d);
+  }
 }
-tick(); setInterval(tick, 700);
+function select(sc) {
+  cur = sc; mode = "lib"; stop(); renderList();
+  const sect = (h, t) => `<h3>${h}</h3><p>${t}</p>`;
+  $("detail").innerHTML = `<div class="card sect"><h2>${sc.title}</h2><div class="note">${sc.category}</div>
+    ${sc.sim ? `<div style="margin:8px 0"><button class="bad" id="bBreak">Break it</button><button class="good" id="bFixed">Break it with the fix on</button><button id="bFix">Toggle fix live</button><button id="bStop">Stop</button><div class="note">Break: ${sc.sim.breakLabel}. Fix: ${sc.sim.fixLabel}.</div></div>` : `<div class="note">This one is explained, not simulated.</div>`}
+    ${sect("What you see", sc.symptom)}${sect("Why it happens", sc.why)}${sect("How to confirm it", sc.detect)}
+    ${sect("Fix now", sc.fixNow)}${sect("Fix for good", sc.fixLong)}${sect("Trade-offs", sc.tradeoff)}
+    <h3>Say it in an interview</h3><p class="say">${sc.talk}</p></div>`;
+  if (sc.sim) {
+    fixCtl = sc.sim.fix;
+    $("bBreak").onclick = () => { $("rtitle").innerHTML = `<b>${sc.title}</b>`; start(sc.sim.cfg, sc.sim.ctl || {}, sc.sim.faults, false); };
+    $("bFixed").onclick = () => { $("rtitle").innerHTML = `<b>${sc.title}</b> (fix on from the start)`; start(sc.sim.cfg, sc.sim.ctl || {}, sc.sim.faults, true); };
+    $("bFix").onclick = () => { if (!s) return; fixOn = !fixOn; $("bFix").className = fixOn ? "on" : ""; };
+    $("bStop").onclick = stop;
+  } else $("runner").hidden = true;
+  $("detail").scrollIntoView({ behavior: "smooth" });
+}
+
+// ---- free play
+function buildPlay() {
+  for (const [k, v] of Object.entries(FAULTS)) { const b = document.createElement("button"); b.className = "bad"; b.textContent = v; b.onclick = () => { if (mode !== "play") enterPlay(); applyFault(s, k); }; $("faults").appendChild(b); }
+  for (const k of Object.keys(CONTROLS).filter((x) => typeof CONTROLS[x] === "boolean")) {
+    const l = document.createElement("label"); l.className = "t"; l.innerHTML = `<input type="checkbox" data-k="${k}"> ${LABEL[k] || k}`;
+    l.firstChild.onchange = (e) => { extra[k] = e.target.checked; }; $("toggles").appendChild(l);
+  }
+  const sync = () => { extra.spike = +$("spikeR").value; extra.queueSpike = +$("qR").value; extra.latencyMs = +$("latR").value; $("spikeV").textContent = extra.spike; $("qV").textContent = extra.queueSpike; $("latV").textContent = extra.latencyMs; };
+  for (const id of ["spikeR", "qR", "latR"]) $(id).oninput = sync; sync();
+  $("resetPlay").onclick = () => { enterPlay(); };
+}
+function enterPlay() { mode = "play"; fixCtl = {}; fixOn = false; $("rtitle").innerHTML = "<b>Free play</b>"; start({}, {}, [], false); }
+$("tabLib").onclick = () => { $("lib").hidden = false; $("play").hidden = true; $("tabLib").className = "on"; $("tabPlay").className = ""; stop(); $("runner").hidden = true; mode = "lib"; };
+$("tabPlay").onclick = () => { $("lib").hidden = true; $("play").hidden = false; $("tabPlay").className = "on"; $("tabLib").className = ""; enterPlay(); };
+buildPlay(); renderList();
 </script></body></html>
