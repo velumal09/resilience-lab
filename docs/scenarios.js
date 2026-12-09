@@ -1,6 +1,6 @@
-import { INSIGHTS } from "./insights.js";
-import { MORE } from "./batch2.js";
-import { BATCH3 } from "./batch3.js";
+import { INSIGHTS } from "./insights.js?v=8";
+import { MORE } from "./batch2.js?v=8";
+import { BATCH3 } from "./batch3.js?v=8";
 
 // Scenario catalog. Each entry explains one real failure: what you see, why it happens,
 // how to confirm it, the fix now, the fix for good, and the trade-off.

@@ -31,6 +31,30 @@ export const DEFAULTS = {
   carrierRateLimit: 40,  // carrier calls per second before it answers 429
 };
 
+
+// Simple faults described as data: a share of requests that fail, extra database load, extra latency or lost capacity.
+// Each one goes away when its fix control is on. This keeps new runnable scenarios small.
+export const FAULT_TABLE = {
+  conntrackFull:   { fix: "connReuse",     fail: 0.25 },
+  mtuBlackhole:    { fix: "mssClamp",      fail: 0.15 },
+  idleReset:       { fix: "timeoutOrder",  fail: 0.06 },
+  nPlusOne:        { fix: "batchQueries",  dbExtra: 420 },
+  outOfOrder:      { fix: "eventVersions", fail: 0.12 },
+  dupDelivery:     { fix: "idempotency",   fail: 0.1 },
+  logBlocking:     { fix: "asyncLogging",  capMul: 0.45 },
+  deepHealth:      { fix: "shallowHealth", fail: 0.7 },
+  negCache:        { fix: "noErrorCache",  fail: 0.2 },
+  cdnVary:         { fix: "cacheKeyFix",   fail: 0.12 },
+  staleInventory:  { fix: "reservations",  fail: 0.12 },
+  priceDrift:      { fix: "singlePricing", fail: 0.1 },
+  floatingDeps:    { fix: "pinDeps",       fail: 0.5 },
+  darkPathBug:     { fix: "testDarkPaths", fail: 0.15 },
+  idOverflow:      { fix: "bigIds",        fail: 0.3 },
+  bloatedTxn:      { fix: "txnTimeout",    dbExtra: 300 },
+  chattyHybrid:    { fix: "batchCalls",    latAdd: 550 },
+  storeOffline:    { fix: "offlineMode",   fail: 0.3 },
+};
+
 // Mitigations. All off by default. A scenario sets some of these as its fix.
 export const CONTROLS = {
   spike: 1, latencyMs: 0, queueSpike: 1,
@@ -43,6 +67,7 @@ export const CONTROLS = {
   certRenew: false, readYourWrites: false, failOpen: false, memFix: false,
   fencing: false, oobAccess: false, deployVerify: false, shardSplit: false, backpressure: false,
   imageCache: false, meshFix: false, jitterBackoff: false, hotKeyFix: false, tlsResume: false, jobIsolate: false, safeInit: false, standbySync: false,
+  connReuse: false, mssClamp: false, timeoutOrder: false, batchQueries: false, eventVersions: false, idempotency: false, asyncLogging: false, shallowHealth: false, noErrorCache: false, cacheKeyFix: false, reservations: false, singlePricing: false, pinDeps: false, testDarkPaths: false, bigIds: false, txnTimeout: false, batchCalls: false, offlineMode: false,
 };
 
 export function createState(cfg = {}) {
@@ -80,6 +105,12 @@ export function step(s, ctl = {}) {
   const k = { ...CONTROLS, ...ctl };
   s.lastCtl = k;
   const load = c.baseRps * k.spike;
+  let tblFail = 0, tblDb = 0, tblLat = 0, tblCap = 1;
+  for (const [name, e] of Object.entries(FAULT_TABLE)) {
+    if (!f[name] || k[e.fix]) continue;
+    if (e.fail) tblFail = 1 - (1 - tblFail) * (1 - e.fail);
+    tblDb += e.dbExtra || 0; tblLat += e.latAdd || 0; tblCap *= e.capMul || 1;
+  }
 
   if (f.certExpired && k.certRenew) f.certExpired = false;
   if (f.splitBrain && k.fencing) f.splitBrain = false;
@@ -102,7 +133,7 @@ export function step(s, ctl = {}) {
     else if (s.replicas < target) s.replicas = k.prescale ? target : s.replicas + 1;
     else if (s.replicas > target && !k.prescale) s.replicas--;
   }
-  const eff = s.replicas * (k.multiAz ? 1.5 : 1) * (f.lbSkew && !k.rebalance ? 0.5 : 1) * (f.tlsCpu && !k.tlsResume ? 0.45 : 1);   // N+1 per zone means running with headroom
+  const eff = s.replicas * (k.multiAz ? 1.5 : 1) * (f.lbSkew && !k.rebalance ? 0.5 : 1) * (f.tlsCpu && !k.tlsResume ? 0.45 : 1) * tblCap;   // N+1 per zone means running with headroom
 
   // ---- database failover
   if (!s.dbUp && k.failover) {
@@ -132,7 +163,7 @@ export function step(s, ctl = {}) {
 
   // ---- latency (queueing curve) and timeouts
   const slowDb = (f.slowQuery && !k.dbIndex ? 600 : 0) + (f.cacheSlow && !k.failOpen ? 700 : 0);
-  const lat = capacity > 0 ? c.baseLatency / (1 - Math.min(util, 0.95)) + k.latencyMs + slowDb : c.timeout * 2;
+  const lat = capacity > 0 ? c.baseLatency / (1 - Math.min(util, 0.95)) + k.latencyMs + slowDb + tblLat : c.timeout * 2;
   const p95Raw = lat * 2;
   const timeoutFail = p95Raw > c.timeout ? Math.min(1, (p95Raw - c.timeout) / c.timeout) : 0;
   const transient = k.retries ? Math.pow(timeoutFail, 3) : timeoutFail;
@@ -141,7 +172,7 @@ export function step(s, ctl = {}) {
   // ---- cache and database
   const miss = f.cacheSlow && k.failOpen ? 1 : 1 - s.cacheHit;
   const stampede = k.coalesce ? 1 : 1 + 2 * miss;           // duplicate fetches for the same key
-  const dbLoad = arrivals * (c.readShare * miss * stampede + c.writeShare) + (f.batchJob && !k.jobIsolate ? 330 : 0);
+  const dbLoad = arrivals * (c.readShare * miss * stampede + c.writeShare) + (f.batchJob && !k.jobIsolate ? 330 : 0) + tblDb;
   const dbCap = c.dbCap * (f.slowQuery && !k.dbIndex ? 0.15 : 1);
   const conns = k.pooler ? 20 : eff * c.connPerReplica;
   const maxConn = f.lowMaxConn ? 40 : c.maxConn;
@@ -184,7 +215,7 @@ export function step(s, ctl = {}) {
   const inner = capacity > 0
     ? 1 - (1 - dbFail) * (1 - overloadFail) * (1 - transient) * (1 - threadFail)
         * (1 - carrierFail) * (1 - deployFail) * (1 - dnsFail) * (1 - natFail)
-        * (1 - diskFail) * (1 - lagFail) * (1 - certFail) * (1 - splitFail) * (1 - partialFail) * (1 - shardFail) * (1 - meshFail) * (1 - hotKeyFail) * (1 - initFail) * (1 - driftFail)
+        * (1 - diskFail) * (1 - lagFail) * (1 - certFail) * (1 - splitFail) * (1 - partialFail) * (1 - shardFail) * (1 - meshFail) * (1 - hotKeyFail) * (1 - initFail) * (1 - driftFail) * (1 - tblFail)
     : 1;
   const shedAll = (shed + shedLoad) / Math.max(1, load);
   const userFail = clamp01(shedAll + (1 - shedAll) * inner);

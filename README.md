@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml)
 
-**Learn SRE by breaking things.** 112 real incident patterns explained in depth, 38 of them runnable with live charts. For each one you get what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer.
+**Learn SRE by breaking things.** 112 real incident scenarios and concepts explained in depth, 56 of them runnable with live charts. For each one you get what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer.
 
 **[Open the live lab](https://velumal09.github.io/resilience-lab/)** or read everything in [SCENARIOS.md](SCENARIOS.md).
 
@@ -14,7 +14,7 @@ Everyone says "add retries and a circuit breaker". Fewer people can say when ret
 
 | Mode | What it is | Good for |
 |---|---|---|
-| **Learn** | A searchable library of 112 scenarios. Open one to read the full write-up. Runnable ones have a live console: replay the failure, replay with the fix on, or flip the fix while it runs. | Studying a concept in depth |
+| **Learn** | A searchable library of 112 scenarios and concepts. Open one to read the full write-up. Runnable ones have a live console: replay the failure, replay with the fix on, or flip the fix while it runs. | Studying a concept in depth |
 | **Fix-it quiz** | You are on call. A random incident starts, the clock runs, the error budget burns. You read the page, flip fix switches (they act on the live system) and take hints if stuck. Fix it and the graphs recover. You score points for speed, few hints and few wrong guesses. | Testing yourself, interview practice |
 | **Sandbox** | No goal. Inject any of 26 faults, turn any of 35 fixes on and off, change traffic, message rate and latency. | Building intuition |
 

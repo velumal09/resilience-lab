@@ -137,6 +137,8 @@ export const MORE = [
   },
   {
     id: "conntrack-table-full", category: "Networking", title: "The kernel connection tracking table fills up",
+    sim: { faults: ["conntrackFull"], ticks: 20, fix: { connReuse: true }, bad: ["<", 78], good: [">", 99],
+      breakLabel: "The node connection tracking table is full", fixLabel: "Reuse connections and raise the conntrack limit" },
     symptom: "Random connections time out or are dropped on busy nodes. Some requests hang at connect. dmesg shows nf_conntrack table full, dropping packet. CPU and memory look fine.",
     why: "Linux tracks every connection through NAT and firewall rules in a fixed-size table. Busy nodes, short connections and long timeouts fill it. When it is full, the kernel silently drops new connections. Containers and kube-proxy rely on it heavily.",
     detect: "The conntrack count versus its max on the node. Kernel log messages about the table. Connect timeouts, not read timeouts. Problems tied to specific nodes with many pods.",
@@ -150,6 +152,8 @@ export const MORE = [
   },
   {
     id: "mtu-blackhole", category: "Networking", title: "Small requests work and large ones hang",
+    sim: { faults: ["mtuBlackhole"], ticks: 20, fix: { mssClamp: true }, bad: ["<", 88], good: [">", 99],
+      breakLabel: "Large packets vanish inside a tunnel", fixLabel: "Clamp MSS and allow the needed ICMP" },
     symptom: "Health checks pass. Small API calls work. Uploads, large responses or some TLS handshakes hang until they time out. It only affects traffic through a new tunnel or VPN.",
     why: "Each network link has a maximum packet size. Tunnels and overlays add headers, so the usable size shrinks. Large packets need fragmenting or the sender must learn the smaller size from ICMP messages. If a firewall drops those ICMP messages, the sender never learns, and large packets disappear silently.",
     detect: "Ping with the do-not-fragment flag and increasing size to find the real limit. A packet capture showing retransmissions of full-size packets. Failures that depend on payload size, not on the endpoint.",
@@ -163,6 +167,8 @@ export const MORE = [
   },
   {
     id: "idle-timeout-mismatch", category: "Networking", title: "Idle connections are cut in the middle by a load balancer",
+    sim: { faults: ["idleReset"], ticks: 20, fix: { timeoutOrder: true }, bad: ["<", 97], good: [">", 99],
+      breakLabel: "Idle connections are cut by a load balancer", fixLabel: "Order timeouts so the app gives up first and add keepalive" },
     symptom: "A trickle of requests fail with connection reset, but only on connections that were idle for a minute or so. Retrying works. It shows up as random 502 errors.",
     why: "A load balancer, NAT or firewall drops idle connections after its idle timeout. If the client or server keeps the connection in its pool for longer, it will reuse a socket that is already dead. The first request on it fails.",
     detect: "502 or reset errors with a pattern near the idle timeout of a layer. Connection ages in the pool longer than the shortest timeout in the path. A packet capture showing a reset after an idle gap.",
@@ -178,6 +184,8 @@ export const MORE = [
   // ---------------------------------------------------------------- Explained: data, cache, queues
   {
     id: "long-transaction-bloat", category: "Database", title: "One forgotten transaction bloats the database",
+    sim: { faults: ["bloatedTxn"], ticks: 20, fix: { txnTimeout: true }, bad: ["<", 82], good: [">", 99],
+      breakLabel: "A forgotten transaction bloats the tables", fixLabel: "Idle-in-transaction timeout and vacuum" },
     symptom: "Disk usage keeps growing, queries get slower week by week, and vacuum seems to run without freeing space. One session has been idle in transaction for days.",
     why: "In databases with MVCC, old row versions can only be removed once no transaction might still need them. A long-running or idle transaction holds that cleanup back. Dead rows pile up, tables and indexes bloat and scans get slower.",
     detect: "A query on active sessions ordered by transaction start time. Dead tuple counts rising. Autovacuum running often with little effect. Table size far larger than live data.",
@@ -191,6 +199,8 @@ export const MORE = [
   },
   {
     id: "int-id-overflow", category: "Database", title: "An auto-increment ID runs out of numbers",
+    sim: { faults: ["idOverflow"], ticks: 20, fix: { bigIds: true }, bad: ["<", 73], good: [">", 99],
+      breakLabel: "Inserts fail because the ID type ran out", fixLabel: "Online migration to 64-bit IDs" },
     symptom: "Inserts suddenly start failing on one table with a value out of range error. Everything else works. The table has been growing for years and nobody planned for this day.",
     why: "A 32-bit signed integer ends at about 2.1 billion. A busy table with a serial or auto-increment column can reach that number. The next insert fails, and changing the type on a huge table needs a rewrite that can lock it for hours.",
     detect: "Compare the current maximum ID to the type limit for every table and sequence. Growth rate per day to predict the date. Insert errors on a single table.",
@@ -204,6 +214,8 @@ export const MORE = [
   },
   {
     id: "n-plus-one", category: "Database", title: "A page makes one query to list and one per row",
+    sim: { faults: ["nPlusOne"], ticks: 20, fix: { batchQueries: true }, bad: ["<", 78], good: [">", 99],
+      breakLabel: "A page runs one query per row", fixLabel: "Batch with a join or eager loading" },
     symptom: "A page is fast in development and slow in production. Latency grows with the size of the customer's data. The database shows thousands of tiny identical queries per request.",
     why: "Code loads a list, then loops and runs a query per item, often hidden behind an ORM property. With 10 rows that is 11 queries. With 5000 rows it is 5001. Network round trips dominate the time and the database does a lot of small work.",
     detect: "A trace showing many repeated spans for the same query. Query count per request in APM. A statement with huge call counts and low time each.",
@@ -217,6 +229,8 @@ export const MORE = [
   },
   {
     id: "negative-cache-outage", category: "Cache", title: "A temporary error gets cached as a permanent miss",
+    sim: { faults: ["negCache"], ticks: 20, fix: { noErrorCache: true }, bad: ["<", 83], good: [">", 99],
+      breakLabel: "A transient error is cached as a miss", fixLabel: "Never cache transient errors, short TTL for real not-found" },
     symptom: "A dependency has a brief outage. It recovers in minutes, but users keep seeing not found or empty results for an hour. Purging the cache fixes it immediately.",
     why: "Some caches also store failures or empty answers to protect the source. If the cache stores a timeout or a 404 caused by an outage, with a long TTL, the failure outlives the outage. DNS resolvers and CDNs do this too.",
     detect: "Cached responses that are errors or empty bodies. A fix on the source that does not change user results until a purge. Cache keys with surprising TTLs on error responses.",
@@ -230,6 +244,8 @@ export const MORE = [
   },
   {
     id: "cdn-vary-poisoning", category: "Cache", title: "The CDN serves one user's response to another",
+    sim: { faults: ["cdnVary"], ticks: 20, fix: { cacheKeyFix: true }, bad: ["<", 91], good: [">", 99],
+      breakLabel: "The CDN serves one user's page to another", fixLabel: "Private or no-store for personal data and correct Vary" },
     symptom: "Users see content in the wrong language or, worse, someone else's data. It only happens on cached pages and disappears after a purge.",
     why: "A CDN caches by URL and a few headers. If a response depends on a cookie, an Authorization header or Accept-Language and the cache key does not include it, the first response is stored and shown to everyone. Missing Cache-Control or a wrong Vary header causes it.",
     detect: "The same URL returns different bodies for different users. Responses with Set-Cookie or personal data that are cache hits. CDN logs showing a hit on authenticated paths.",
@@ -245,6 +261,8 @@ export const MORE = [
   // ---------------------------------------------------------------- Explained: queues and async
   {
     id: "out-of-order-events", category: "Queues and async", title: "Events arrive out of order and state ends up wrong",
+    sim: { faults: ["outOfOrder"], ticks: 20, fix: { eventVersions: true }, bad: ["<", 91], good: [">", 99],
+      breakLabel: "Events arrive out of order", fixLabel: "Key by entity, version events, ignore stale ones" },
     symptom: "An order shows shipped, then pending. A user is deleted, then recreated by a late event. Data in the read model disagrees with the source and it is hard to reproduce.",
     why: "Queues usually guarantee order only within a partition or a single consumer. Retries, parallel consumers and multiple partitions reorder events. A consumer that simply applies each event in the order received can overwrite newer state with older state.",
     detect: "Events with decreasing version or timestamp for the same entity. Rare mismatches between the source of truth and the downstream copy. A trace that shows a retry delivering an old event late.",
@@ -258,6 +276,8 @@ export const MORE = [
   },
   {
     id: "visibility-timeout-duplicates", category: "Queues and async", title: "Slow jobs get processed twice because the lease expired",
+    sim: { faults: ["dupDelivery"], ticks: 20, fix: { idempotency: true }, bad: ["<", 93], good: [">", 99],
+      breakLabel: "Slow jobs are processed twice", fixLabel: "Idempotency keys and heartbeat the lease" },
     symptom: "Customers get two emails or are charged twice. It only happens on the slowest jobs. The queue shows messages being redelivered while the first worker is still running.",
     why: "Queues like SQS hide a message for a visibility timeout while a worker processes it. If the job takes longer, the message becomes visible again and a second worker takes it. Both finish. Without idempotency, the side effect happens twice.",
     detect: "The same message ID received more than once. Processing time near or above the visibility timeout. Duplicate side effects for the same business key.",
@@ -286,6 +306,8 @@ export const MORE = [
   // ---------------------------------------------------------------- Explained: operations and change
   {
     id: "logging-takes-down-service", category: "Operations", title: "The logging pipeline takes the application down with it",
+    sim: { faults: ["logBlocking"], ticks: 20, fix: { asyncLogging: true }, bad: ["<", 3], good: [">", 99],
+      breakLabel: "The log pipeline blocks the app", fixLabel: "Asynchronous, bounded, drop-on-overflow logging" },
     symptom: "The log aggregator is slow or full. Applications start blocking, memory climbs, and request latency rises. Turning off log shipping makes everything recover.",
     why: "Logging is on the request path more often than people think. If the log call is synchronous or the buffer is unbounded, a slow collector backs up into the application. Disk based buffers fill up. The tool built to help in an incident becomes the cause of one.",
     detect: "Application threads blocked in a logging call. Growing in-memory or disk buffers on log agents. Recovery after disabling the log sink. Error rates correlated with log volume spikes.",
@@ -299,6 +321,8 @@ export const MORE = [
   },
   {
     id: "healthcheck-checks-db", category: "Operations", title: "The health check depends on the database and kills every pod",
+    sim: { faults: ["deepHealth"], ticks: 20, fix: { shallowHealth: true }, bad: ["<", 33], good: [">", 99],
+      breakLabel: "A shared dependency hiccup fails every health check", fixLabel: "Local checks only, degrade instead of failing" },
     symptom: "The database has a short hiccup. Every pod fails its health check at the same moment, the load balancer removes them all, and the whole service goes down for much longer than the database did.",
     why: "A health check that tests a shared dependency turns a partial problem into a total one. All instances share the same dependency, so all of them fail together. The platform then restarts or removes the pods, which adds cold starts and reconnect storms on top.",
     detect: "Health endpoint code calling the database or other remote services. Simultaneous failure of all pods. Recovery much slower than the dependency outage.",
@@ -338,6 +362,8 @@ export const MORE = [
   },
   {
     id: "unpinned-dependency-breaks", category: "Releases and change", title: "An unpinned dependency changes and breaks the build",
+    sim: { faults: ["floatingDeps"], ticks: 20, fix: { pinDeps: true }, bad: ["<", 53], good: [">", 99],
+      breakLabel: "A floating dependency changes under you", fixLabel: "Pin versions and digests, update by reviewed PR" },
     symptom: "Nothing in the repo changed, but the deploy fails or behaves differently today. The same commit built fine yesterday. Rolling back the code does not help.",
     why: "A build that resolves the latest version of a package, a base image or a tool at build time is not reproducible. An upstream release, a yanked package or a changed default alters the output without any change in your repo.",
     detect: "A diff of resolved dependency versions between a good and a bad build. Floating tags such as latest in Dockerfiles. Missing lock files.",

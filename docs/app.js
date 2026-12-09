@@ -1,5 +1,5 @@
-import { createState, step, applyFault, run, CONTROLS } from "./sim.js";
-import { SCENARIOS, CATEGORIES } from "./scenarios.js";
+import { createState, step, applyFault, run, CONTROLS } from "./sim.js?v=8";
+import { SCENARIOS, CATEGORIES } from "./scenarios.js?v=8";
 
 const $ = (id) => document.getElementById(id);
 const cmp = { "<": (a, b) => a < b, ">": (a, b) => a > b };
@@ -50,10 +50,28 @@ const CTL = {
   tlsResume: ["TLS resumption and keep-alive", "Reuse sessions and connections so handshakes are rare.", "Handshakes were not the CPU problem.", "Network and edge"],
   safeInit: ["Safe client init (timeout, fallback, flag)", "A new integration starts with a short timeout, safe defaults and a flag, in one environment first.", "Initialization was not the problem here.", "Delivery and ops"],
   standbySync: ["Keep the standby in lockstep", "The standby runs the same versions and is tested with real traffic.", "The standby was not the problem.", "Delivery and ops"],
+  connReuse: ["Reuse connections, raise conntrack", "Keep-alive and pooling plus a bigger table.", "Connections were fine. The table was not the problem.", "Network and edge"],
+  mssClamp: ["Clamp MSS and fix MTU", "Packets fit the tunnel and ICMP gets through.", "Packet size was not the issue.", "Network and edge"],
+  timeoutOrder: ["Order the timeouts", "Client idle time shorter than every layer in the path.", "Timeouts were already ordered.", "Network and edge"],
+  batchQueries: ["Batch the queries", "One query instead of one per row.", "The queries were already batched.", "Data"],
+  eventVersions: ["Version events and key by entity", "Old events cannot overwrite new state.", "Ordering was fine here.", "Data"],
+  idempotency: ["Idempotency keys", "The same event applied twice has no extra effect.", "No duplicates were happening.", "Data"],
+  asyncLogging: ["Async, bounded logging", "Logs never block requests. They drop when full.", "Logging was not blocking anything.", "Delivery and ops"],
+  shallowHealth: ["Shallow health checks", "Health reflects this pod, not shared dependencies.", "The health checks were fine.", "Delivery and ops"],
+  noErrorCache: ["Do not cache errors", "Only real answers are cached.", "Errors were not being cached.", "Data"],
+  cacheKeyFix: ["Fix the cache key and headers", "Personal responses are never shared.", "Nothing personal was cached.", "Network and edge"],
+  reservations: ["Reserve stock at checkout", "Stock is held for the buyer and updated by events.", "Stock data was fresh enough.", "Data"],
+  singlePricing: ["One pricing source of truth", "Every layer reads the same versioned price.", "Prices already agreed.", "Data"],
+  pinDeps: ["Pin dependencies", "Builds are reproducible.", "Dependencies were pinned already.", "Delivery and ops"],
+  testDarkPaths: ["Test the dark corners", "Rarely used code paths have tests.", "That path was already tested.", "Delivery and ops"],
+  bigIds: ["Migrate to 64-bit IDs", "Expand and contract to a bigger type.", "IDs had plenty of room.", "Data"],
+  txnTimeout: ["Transaction timeouts and vacuum", "No client can hold a transaction forever.", "No transaction was stuck.", "Data"],
+  batchCalls: ["Batch the cross-site calls", "Fewer round trips per request.", "Calls were already batched.", "Network and edge"],
+  offlineMode: ["Offline mode at the edge", "Stores keep selling and sync later.", "The link was fine.", "Scale"],
   jobIsolate: ["Move the batch job to a replica", "Heavy jobs run on a replica with limits, off peak.", "No batch job was hurting the database.", "Data"],
 };
 const GROUPS = ["Scale", "Resilience", "Data", "Network and edge", "Delivery and ops"];
-const FAULTS = { killReplica: "Kill a replica", killDb: "Kill DB primary", flushCache: "Flush the cache", azLoss: "Lose a zone", badDeploy: "Bad deploy", poison: "Poison message", carrierSlow: "Slow carrier", carrier429: "Carrier 429s", slowQuery: "Slow query", lowMaxConn: "Low DB connection limit", dnsAmplify: "DNS amplification", natTight: "Tight NAT", noisyTenant: "Noisy tenant", botFlood: "Bot flood", lbSkew: "Unbalanced load", livenessKill: "Trigger-happy liveness probe", diskFull: "Disk full", certExpired: "Certificate expires", replicaLag: "Replica lag", cacheSlow: "Slow cache", leak: "Memory leak", splitBrain: "Split brain", lockout: "Network down, tools inside it", partialDeploy: "Half-deployed release", hotPartition: "Hot shard", producerFlood: "Producer flood", registryDown: "Registry outage", meshCert: "Mesh certs go stale", reconnectStorm: "Reconnect storm", hotKey: "Hot cache key", tlsCpu: "TLS handshake CPU", batchJob: "Batch job at peak", sdkInitHang: "Dormant integration switched on", standbyDrift: "Failover to a drifted standby" };
+const FAULTS = { killReplica: "Kill a replica", killDb: "Kill DB primary", flushCache: "Flush the cache", azLoss: "Lose a zone", badDeploy: "Bad deploy", poison: "Poison message", carrierSlow: "Slow carrier", carrier429: "Carrier 429s", slowQuery: "Slow query", lowMaxConn: "Low DB connection limit", dnsAmplify: "DNS amplification", natTight: "Tight NAT", noisyTenant: "Noisy tenant", botFlood: "Bot flood", lbSkew: "Unbalanced load", livenessKill: "Trigger-happy liveness probe", diskFull: "Disk full", certExpired: "Certificate expires", replicaLag: "Replica lag", cacheSlow: "Slow cache", leak: "Memory leak", splitBrain: "Split brain", lockout: "Network down, tools inside it", partialDeploy: "Half-deployed release", hotPartition: "Hot shard", producerFlood: "Producer flood", registryDown: "Registry outage", meshCert: "Mesh certs go stale", reconnectStorm: "Reconnect storm", hotKey: "Hot cache key", tlsCpu: "TLS handshake CPU", batchJob: "Batch job at peak", sdkInitHang: "Dormant integration switched on", standbyDrift: "Failover to a drifted standby", conntrackFull: "Conntrack table full", mtuBlackhole: "MTU blackhole", idleReset: "Idle connection resets", nPlusOne: "N plus one queries", outOfOrder: "Out-of-order events", dupDelivery: "Duplicate deliveries", logBlocking: "Blocking log pipeline", deepHealth: "Deep health check", negCache: "Cached errors", cdnVary: "CDN cache poisoning", staleInventory: "Stale inventory", priceDrift: "Price drift", floatingDeps: "Floating dependency", darkPathBug: "Untested branch breaks", idOverflow: "ID overflow", bloatedTxn: "Long open transaction", chattyHybrid: "Chatty cross-site calls", storeOffline: "Store link down" };
 const ALT = { "no-autoscale": ["prescale"], "overload-collapse": ["autoscale", "prescale"] };
 const ICON = { "Compute and scaling": "⚙️", "Networking": "🌐", "Database": "🗄️", "Cache": "⚡", "Threads and dependencies": "🧵", "Queues and async": "📬", "Isolation and blast radius": "🧱", "Releases and change": "🚀", "Operations": "🛠️", "Famous public incidents": "🏛️", "Incident response method": "🧭" };
 const PAGER = ["📟 3:07 AM. The pager screams. The coffee machine is not ready.", "📟 Friday, 4:58 PM. Of course.", "📟 Your phone buzzes mid-dinner. Everyone at the table knows.", "📟 A VP just asked 'is it down?' in the channel.", "📟 The status page is green. The customers disagree.", "📟 You were just about to close the laptop."];

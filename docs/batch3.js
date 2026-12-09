@@ -103,6 +103,8 @@ export const BATCH3 = [
   },
   {
     id: "language-upgrade-latent-bug", category: "Releases and change", title: "A language upgrade turns a latent bug into an outage",
+    sim: { faults: ["darkPathBug"], ticks: 20, fix: { testDarkPaths: true }, bad: ["<", 88], good: [">", 99],
+      breakLabel: "An upgrade breaks a branch that was never tested", fixLabel: "Turn warnings into errors and test rare paths" },
     symptom: "After a runtime version bump, one code path starts throwing errors that never happened before. Tests on the happy path passed. The error only shows when a rarely used branch is hit in production.",
     why: "Major language versions change semantics. A well known example is the way some languages separate keyword arguments from positional hashes, so a call that worked now raises an error. Code that rarely runs, such as lock handling or a retry branch, has no tests that reach it.",
     detect: "A new exception type in logs right after the upgrade, always in the same file. Coverage reports that show the failing branch was never tested. Release notes listing breaking changes.",
@@ -131,6 +133,8 @@ export const BATCH3 = [
   // ---------------------------------------------------------------- Retail and observability-at-scale patterns
   {
     id: "inventory-cache-staleness", category: "Cache", title: "The site says in stock and the store says it is not",
+    sim: { faults: ["staleInventory"], ticks: 20, fix: { reservations: true }, bad: ["<", 91], good: [">", 99],
+      breakLabel: "The site shows stock that is already gone", fixLabel: "Event updates, soft reservations and a safety buffer" },
     symptom: "Customers order an item shown as available. The warehouse or store has none. Cancellations, apologies and support tickets spike, mostly on popular items during promotions.",
     why: "Inventory changes every second in many places: stores, warehouses, returns and reservations. The website reads a cached copy that is minutes old. Under a rush, the cache lags further behind and many customers claim the same last items. Showing exact numbers is expensive, so every shortcut becomes a business error.",
     detect: "Cancellation rate by reason. Cache age and update lag for inventory data. Orders for items whose real stock hit zero earlier. Spikes tied to promotions.",
@@ -144,6 +148,8 @@ export const BATCH3 = [
   },
   {
     id: "promo-price-inconsistency", category: "Cache", title: "Customers see three different prices for the same item",
+    sim: { faults: ["priceDrift"], ticks: 20, fix: { singlePricing: true }, bad: ["<", 93], good: [">", 99],
+      breakLabel: "Three layers show three prices", fixLabel: "One pricing service with versioned snapshots" },
     symptom: "A price change goes live. The product page shows the new price, the cart shows the old one and checkout charges a third. Support and finance both get angry calls.",
     why: "Price is computed and cached in several places: catalog, search results, cart, checkout and promotion engines. Each has its own TTL and its own copy of the rules. A change does not reach all of them at the same moment, and some caches are keyed so that they miss the update.",
     detect: "Compare the price returned by each service for a sample of items. Cache ages and invalidation lag per layer. Complaints that cluster right after price or promo loads.",
@@ -157,6 +163,8 @@ export const BATCH3 = [
   },
   {
     id: "store-offline-mode", category: "Isolation and blast radius", title: "The store network is down and the stores must keep selling",
+    sim: { faults: ["storeOffline"], ticks: 20, fix: { offlineMode: true }, bad: ["<", 73], good: [">", 99],
+      breakLabel: "The store link is down and registers stop", fixLabel: "Offline-first edge with local data and a queue" },
     symptom: "A link between stores and the data center fails. Registers cannot authorize or look up prices. Lines build up. The cloud is healthy and the stores are stuck.",
     why: "Edge locations that depend on a central service for every transaction share its failure modes and the network's. Retail needs to keep taking orders when the link is down, so the edge needs local data, local decision making and a way to sync later. Without that, a network problem becomes lost sales.",
     detect: "Store level connectivity and transaction success monitored per site. Registers with errors that cluster by site. WAN link health and failover status.",
@@ -235,6 +243,8 @@ export const BATCH3 = [
   },
   {
     id: "chatty-hybrid-latency", category: "Networking", title: "Moving one tier to the cloud adds seconds to every page",
+    sim: { faults: ["chattyHybrid"], ticks: 20, fix: { batchCalls: true }, bad: ["<", 28], good: [">", 99],
+      breakLabel: "Forty calls cross a slow link per page", fixLabel: "Batch calls and move chatty tiers together" },
     symptom: "After moving the web tier to the cloud while the database stays in a data center, pages become slow. Nothing is broken. CPU and bandwidth are fine. Each page now takes seconds.",
     why: "Every call across the link now pays a round trip of tens of milliseconds. A page that makes forty small queries was fast when they were sub-millisecond. Now forty round trips add up to a second or more. Chatty designs hide in low latency networks.",
     detect: "Traces showing many sequential short calls to the same remote system. Latency growth that scales with the number of calls. A round trip time measurement between the two sites.",

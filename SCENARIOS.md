@@ -2,7 +2,7 @@
 
 Generated from `docs/scenarios.js` and `docs/insights.js`. Run `npm run docs` to refresh.
 
-112 scenarios in 11 topics. **38 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **74 are explained** as deep-dive write-ups.
+112 scenarios in 11 topics. **56 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **56 are explained** as deep-dive write-ups.
 
 Every scenario answers the same questions: what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer. Running example: an e-commerce shipping API that calls carrier APIs.
 
@@ -37,11 +37,11 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Networking | [Service mesh certificates rotate and 30 percent of calls fail](#mesh-cert-rotation) | Runnable |
 | Networking | [Everyone reconnects at once after a restart](#reconnect-storm) | Runnable |
 | Networking | [TLS handshakes eat the CPU after a restart](#tls-handshake-cpu) | Runnable |
-| Networking | [The kernel connection tracking table fills up](#conntrack-table-full) | Explained |
-| Networking | [Small requests work and large ones hang](#mtu-blackhole) | Explained |
-| Networking | [Idle connections are cut in the middle by a load balancer](#idle-timeout-mismatch) | Explained |
+| Networking | [The kernel connection tracking table fills up](#conntrack-table-full) | Runnable |
+| Networking | [Small requests work and large ones hang](#mtu-blackhole) | Runnable |
+| Networking | [Idle connections are cut in the middle by a load balancer](#idle-timeout-mismatch) | Runnable |
 | Networking | [Replacing the VPN breaks every IP allowlist](#vpn-replacement-allowlists) | Explained |
-| Networking | [Moving one tier to the cloud adds seconds to every page](#chatty-hybrid-latency) | Explained |
+| Networking | [Moving one tier to the cloud adds seconds to every page](#chatty-hybrid-latency) | Runnable |
 | Database | [The database primary dies](#db-failover) | Runnable |
 | Database | [Autoscaling the app exhausts database connections](#db-connections) | Runnable |
 | Database | [One slow query takes the database down](#slow-query) | Runnable |
@@ -50,16 +50,16 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Database | [Failover without fencing: two primaries accept writes](#db-split-brain) | Runnable |
 | Database | [A hot shard or partition takes 25 percent of traffic](#hot-partition) | Runnable |
 | Database | [A nightly batch job starves the live database](#batch-job-starves-oltp) | Runnable |
-| Database | [One forgotten transaction bloats the database](#long-transaction-bloat) | Explained |
-| Database | [An auto-increment ID runs out of numbers](#int-id-overflow) | Explained |
-| Database | [A page makes one query to list and one per row](#n-plus-one) | Explained |
+| Database | [One forgotten transaction bloats the database](#long-transaction-bloat) | Runnable |
+| Database | [An auto-increment ID runs out of numbers](#int-id-overflow) | Runnable |
+| Database | [A page makes one query to list and one per row](#n-plus-one) | Runnable |
 | Cache | [Cache stampede after a flush or restart](#cache-stampede) | Runnable |
 | Cache | [The cache is a hard dependency, and it has a hot key](#cache-hard-dependency) | Runnable |
 | Cache | [One viral item melts a single cache shard](#hot-key-cache) | Runnable |
-| Cache | [A temporary error gets cached as a permanent miss](#negative-cache-outage) | Explained |
-| Cache | [The CDN serves one user's response to another](#cdn-vary-poisoning) | Explained |
-| Cache | [The site says in stock and the store says it is not](#inventory-cache-staleness) | Explained |
-| Cache | [Customers see three different prices for the same item](#promo-price-inconsistency) | Explained |
+| Cache | [A temporary error gets cached as a permanent miss](#negative-cache-outage) | Runnable |
+| Cache | [The CDN serves one user's response to another](#cdn-vary-poisoning) | Runnable |
+| Cache | [The site says in stock and the store says it is not](#inventory-cache-staleness) | Runnable |
+| Cache | [Customers see three different prices for the same item](#promo-price-inconsistency) | Runnable |
 | Threads and dependencies | [One slow carrier takes down every carrier](#thread-exhaustion) | Runnable |
 | Threads and dependencies | [A retry storm turns a blip into an outage](#retry-storm) | Runnable |
 | Threads and dependencies | [Timeouts do not line up, so work is done for nobody](#timeout-budget) | Explained |
@@ -71,8 +71,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Queues and async | [No backpressure: the queue fills the disk or the memory](#no-backpressure) | Explained |
 | Queues and async | [A consumer rebalance storm stops processing](#consumer-rebalance) | Explained |
 | Queues and async | [A producer floods the queue and nothing pushes back](#producer-flood) | Runnable |
-| Queues and async | [Events arrive out of order and state ends up wrong](#out-of-order-events) | Explained |
-| Queues and async | [Slow jobs get processed twice because the lease expired](#visibility-timeout-duplicates) | Explained |
+| Queues and async | [Events arrive out of order and state ends up wrong](#out-of-order-events) | Runnable |
+| Queues and async | [Slow jobs get processed twice because the lease expired](#visibility-timeout-duplicates) | Runnable |
 | Queues and async | [The team believes the system delivers exactly once](#exactly-once-myth) | Explained |
 | Isolation and blast radius | [A noisy tenant slows everyone down](#noisy-tenant) | Runnable |
 | Isolation and blast radius | [Everything shares one control plane, so one mistake hits all of it](#blast-radius) | Explained |
@@ -80,16 +80,16 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Isolation and blast radius | [An over-broad IAM role turns a small bug into a big incident](#iam-overpermission) | Explained |
 | Isolation and blast radius | [Credential stuffing hits many tenants at once](#credential-stuffing-multitenant) | Explained |
 | Isolation and blast radius | [Deleted customers leave zombie data and cost behind](#tenant-cleanup-zombies) | Explained |
-| Isolation and blast radius | [The store network is down and the stores must keep selling](#store-offline-mode) | Explained |
+| Isolation and blast radius | [The store network is down and the stores must keep selling](#store-offline-mode) | Runnable |
 | Releases and change | [A bad release goes to everyone at once](#bad-deploy) | Runnable |
 | Releases and change | [A config or feature-flag change is a deploy without the safeguards](#config-push) | Explained |
 | Releases and change | [A Terraform apply deletes something important, or the state lock is stuck](#terraform-state) | Explained |
 | Releases and change | [A new WAF rule blocks legitimate customers](#waf-false-positive) | Explained |
 | Releases and change | [Old feature flags turn into hidden production risk](#feature-flag-debt) | Explained |
-| Releases and change | [An unpinned dependency changes and breaks the build](#unpinned-dependency-breaks) | Explained |
+| Releases and change | [An unpinned dependency changes and breaks the build](#unpinned-dependency-breaks) | Runnable |
 | Releases and change | [Switching on a dormant integration activates code that never ran in production](#dormant-integration-activation) | Runnable |
 | Releases and change | [Failing over to a standby that quietly drifted](#standby-drift-failover) | Runnable |
-| Releases and change | [A language upgrade turns a latent bug into an outage](#language-upgrade-latent-bug) | Explained |
+| Releases and change | [A language upgrade turns a latent bug into an outage](#language-upgrade-latent-bug) | Runnable |
 | Releases and change | [One monitoring template change pages two hundred teams](#monitoring-template-blast-radius) | Explained |
 | Operations | [Alert fatigue: the page that matters is ignored](#alert-fatigue) | Explained |
 | Operations | [Backups exist but the restore has never been tested](#untested-restore) | Explained |
@@ -101,8 +101,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Operations | [Clock skew and everyone's cron at :00](#clock-skew-cron) | Explained |
 | Operations | [The same incident happens again because actions never finish](#postmortem-no-actions) | Explained |
 | Operations | [On-call burnout and a single point of knowledge](#oncall-burnout) | Explained |
-| Operations | [The logging pipeline takes the application down with it](#logging-takes-down-service) | Explained |
-| Operations | [The health check depends on the database and kills every pod](#healthcheck-checks-db) | Explained |
+| Operations | [The logging pipeline takes the application down with it](#logging-takes-down-service) | Runnable |
+| Operations | [The health check depends on the database and kills every pod](#healthcheck-checks-db) | Runnable |
 | Operations | [A daylight saving change breaks billing and schedules](#dst-timezone-bug) | Explained |
 | Operations | [A token meant for one service is accepted by another](#token-audience-confusion) | Explained |
 | Operations | [One tenant costs forty times more than the others](#per-tenant-cost-blindness) | Explained |
@@ -711,7 +711,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="conntrack-table-full"></a>
 ### The kernel connection tracking table fills up
 
-*Explained.*
+*Runnable.* Failure: The node connection tracking table is full. Fix: Reuse connections and raise the conntrack limit.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -734,7 +734,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="mtu-blackhole"></a>
 ### Small requests work and large ones hang
 
-*Explained.*
+*Runnable.* Failure: Large packets vanish inside a tunnel. Fix: Clamp MSS and allow the needed ICMP.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -757,7 +757,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="idle-timeout-mismatch"></a>
 ### Idle connections are cut in the middle by a load balancer
 
-*Explained.*
+*Runnable.* Failure: Idle connections are cut by a load balancer. Fix: Order timeouts so the app gives up first and add keepalive.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -803,7 +803,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="chatty-hybrid-latency"></a>
 ### Moving one tier to the cloud adds seconds to every page
 
-*Explained.*
+*Runnable.* Failure: Forty calls cross a slow link per page. Fix: Batch calls and move chatty tiers together.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1014,7 +1014,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="long-transaction-bloat"></a>
 ### One forgotten transaction bloats the database
 
-*Explained.*
+*Runnable.* Failure: A forgotten transaction bloats the tables. Fix: Idle-in-transaction timeout and vacuum.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1037,7 +1037,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="int-id-overflow"></a>
 ### An auto-increment ID runs out of numbers
 
-*Explained.*
+*Runnable.* Failure: Inserts fail because the ID type ran out. Fix: Online migration to 64-bit IDs.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1060,7 +1060,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="n-plus-one"></a>
 ### A page makes one query to list and one per row
 
-*Explained.*
+*Runnable.* Failure: A page runs one query per row. Fix: Batch with a join or eager loading.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1156,7 +1156,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="negative-cache-outage"></a>
 ### A temporary error gets cached as a permanent miss
 
-*Explained.*
+*Runnable.* Failure: A transient error is cached as a miss. Fix: Never cache transient errors, short TTL for real not-found.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1179,7 +1179,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="cdn-vary-poisoning"></a>
 ### The CDN serves one user's response to another
 
-*Explained.*
+*Runnable.* Failure: The CDN serves one user's page to another. Fix: Private or no-store for personal data and correct Vary.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1202,7 +1202,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="inventory-cache-staleness"></a>
 ### The site says in stock and the store says it is not
 
-*Explained.*
+*Runnable.* Failure: The site shows stock that is already gone. Fix: Event updates, soft reservations and a safety buffer.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1225,7 +1225,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="promo-price-inconsistency"></a>
 ### Customers see three different prices for the same item
 
-*Explained.*
+*Runnable.* Failure: Three layers show three prices. Fix: One pricing service with versioned snapshots.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1509,7 +1509,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="out-of-order-events"></a>
 ### Events arrive out of order and state ends up wrong
 
-*Explained.*
+*Runnable.* Failure: Events arrive out of order. Fix: Key by entity, version events, ignore stale ones.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1532,7 +1532,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="visibility-timeout-duplicates"></a>
 ### Slow jobs get processed twice because the lease expired
 
-*Explained.*
+*Runnable.* Failure: Slow jobs are processed twice. Fix: Idempotency keys and heartbeat the lease.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1720,7 +1720,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="store-offline-mode"></a>
 ### The store network is down and the stores must keep selling
 
-*Explained.*
+*Runnable.* Failure: The store link is down and registers stop. Fix: Offline-first edge with local data and a queue.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1862,7 +1862,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="unpinned-dependency-breaks"></a>
 ### An unpinned dependency changes and breaks the build
 
-*Explained.*
+*Runnable.* Failure: A floating dependency changes under you. Fix: Pin versions and digests, update by reviewed PR.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -1931,7 +1931,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="language-upgrade-latent-bug"></a>
 ### A language upgrade turns a latent bug into an outage
 
-*Explained.*
+*Runnable.* Failure: An upgrade breaks a branch that was never tested. Fix: Turn warnings into errors and test rare paths.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -2211,7 +2211,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="logging-takes-down-service"></a>
 ### The logging pipeline takes the application down with it
 
-*Explained.*
+*Runnable.* Failure: The log pipeline blocks the app. Fix: Asynchronous, bounded, drop-on-overflow logging.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
@@ -2234,7 +2234,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 <a id="healthcheck-checks-db"></a>
 ### The health check depends on the database and kills every pod
 
-*Explained.*
+*Runnable.* Failure: A shared dependency hiccup fails every health check. Fix: Local checks only, degrade instead of failing.
 
 | Trigger | Underlying root cause | Lesson learned |
 |---|---|---|
