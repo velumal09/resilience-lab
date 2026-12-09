@@ -1,4 +1,5 @@
 import { INSIGHTS } from "./insights.js";
+import { MORE } from "./batch2.js";
 
 // Scenario catalog. Each entry explains one real failure: what you see, why it happens,
 // how to confirm it, the fix now, the fix for good, and the trade-off.
@@ -775,6 +776,8 @@ export const SCENARIOS = [
     talk: "Communication is part of the fix. I separate the comms lead from the commander, update on a fixed schedule, say what we know and do not know, and publish an honest summary afterwards.",
   },
 ];
+
+SCENARIOS.push(...MORE);
 
 // Merge trigger, root cause, lesson and sources from insights.js
 for (const sc of SCENARIOS) Object.assign(sc, INSIGHTS[sc.id] || {});

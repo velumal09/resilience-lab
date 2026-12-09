@@ -2,7 +2,7 @@
 
 Generated from `docs/scenarios.js` and `docs/insights.js`. Run `npm run docs` to refresh.
 
-67 scenarios in 11 topics. **30 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **37 are explained** as deep-dive write-ups.
+92 scenarios in 11 topics. **36 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **56 are explained** as deep-dive write-ups.
 
 Every scenario answers the same questions: what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer. Running example: an e-commerce shipping API that calls carrier APIs.
 
@@ -21,6 +21,10 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Compute and scaling | [An aggressive liveness probe kills pods that are only slow](#liveness-spiral) | Runnable |
 | Compute and scaling | [CrashLoopBackOff and ImagePullBackOff during a rollout](#crashloop-imagepull) | Explained |
 | Compute and scaling | [The Kubernetes control plane is overloaded](#control-plane-overload) | Explained |
+| Compute and scaling | [The container registry is down while traffic doubles](#registry-outage-scaleout) | Runnable |
+| Compute and scaling | [A PodDisruptionBudget blocks a node drain](#pdb-blocks-drain) | Explained |
+| Compute and scaling | [The autoscaler flaps up and down every few minutes](#hpa-flapping) | Explained |
+| Compute and scaling | [Pods are Pending because new nodes take minutes to arrive](#node-scaleup-lag) | Explained |
 | Networking | [DNS amplification overloads CoreDNS](#dns-amplification) | Runnable |
 | Networking | [NAT and ephemeral port exhaustion on outbound calls](#nat-exhaustion) | Runnable |
 | Networking | [An availability zone goes away](#az-loss) | Runnable |
@@ -29,6 +33,12 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Networking | [Load is not balanced: one pod is on fire and the rest are idle](#lb-imbalance) | Runnable |
 | Networking | [Random 504s from mismatched idle timeouts and body limits](#ingress-504) | Explained |
 | Networking | [Regional failover is slow because of DNS caching](#region-failover-dns) | Explained |
+| Networking | [Service mesh certificates rotate and 30 percent of calls fail](#mesh-cert-rotation) | Runnable |
+| Networking | [Everyone reconnects at once after a restart](#reconnect-storm) | Runnable |
+| Networking | [TLS handshakes eat the CPU after a restart](#tls-handshake-cpu) | Runnable |
+| Networking | [The kernel connection tracking table fills up](#conntrack-table-full) | Explained |
+| Networking | [Small requests work and large ones hang](#mtu-blackhole) | Explained |
+| Networking | [Idle connections are cut in the middle by a load balancer](#idle-timeout-mismatch) | Explained |
 | Database | [The database primary dies](#db-failover) | Runnable |
 | Database | [Autoscaling the app exhausts database connections](#db-connections) | Runnable |
 | Database | [One slow query takes the database down](#slow-query) | Runnable |
@@ -36,8 +46,15 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Database | [A schema migration locks a hot table](#migration-lock) | Explained |
 | Database | [Failover without fencing: two primaries accept writes](#db-split-brain) | Runnable |
 | Database | [A hot shard or partition takes 25 percent of traffic](#hot-partition) | Runnable |
+| Database | [A nightly batch job starves the live database](#batch-job-starves-oltp) | Runnable |
+| Database | [One forgotten transaction bloats the database](#long-transaction-bloat) | Explained |
+| Database | [An auto-increment ID runs out of numbers](#int-id-overflow) | Explained |
+| Database | [A page makes one query to list and one per row](#n-plus-one) | Explained |
 | Cache | [Cache stampede after a flush or restart](#cache-stampede) | Runnable |
 | Cache | [The cache is a hard dependency, and it has a hot key](#cache-hard-dependency) | Runnable |
+| Cache | [One viral item melts a single cache shard](#hot-key-cache) | Runnable |
+| Cache | [A temporary error gets cached as a permanent miss](#negative-cache-outage) | Explained |
+| Cache | [The CDN serves one user's response to another](#cdn-vary-poisoning) | Explained |
 | Threads and dependencies | [One slow carrier takes down every carrier](#thread-exhaustion) | Runnable |
 | Threads and dependencies | [A retry storm turns a blip into an outage](#retry-storm) | Runnable |
 | Threads and dependencies | [Timeouts do not line up, so work is done for nobody](#timeout-budget) | Explained |
@@ -49,6 +66,9 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Queues and async | [No backpressure: the queue fills the disk or the memory](#no-backpressure) | Explained |
 | Queues and async | [A consumer rebalance storm stops processing](#consumer-rebalance) | Explained |
 | Queues and async | [A producer floods the queue and nothing pushes back](#producer-flood) | Runnable |
+| Queues and async | [Events arrive out of order and state ends up wrong](#out-of-order-events) | Explained |
+| Queues and async | [Slow jobs get processed twice because the lease expired](#visibility-timeout-duplicates) | Explained |
+| Queues and async | [The team believes the system delivers exactly once](#exactly-once-myth) | Explained |
 | Isolation and blast radius | [A noisy tenant slows everyone down](#noisy-tenant) | Runnable |
 | Isolation and blast radius | [Everything shares one control plane, so one mistake hits all of it](#blast-radius) | Explained |
 | Isolation and blast radius | [A bot or DDoS flood drowns real customers](#bot-flood) | Runnable |
@@ -57,6 +77,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Releases and change | [A config or feature-flag change is a deploy without the safeguards](#config-push) | Explained |
 | Releases and change | [A Terraform apply deletes something important, or the state lock is stuck](#terraform-state) | Explained |
 | Releases and change | [A new WAF rule blocks legitimate customers](#waf-false-positive) | Explained |
+| Releases and change | [Old feature flags turn into hidden production risk](#feature-flag-debt) | Explained |
+| Releases and change | [An unpinned dependency changes and breaks the build](#unpinned-dependency-breaks) | Explained |
 | Operations | [Alert fatigue: the page that matters is ignored](#alert-fatigue) | Explained |
 | Operations | [Backups exist but the restore has never been tested](#untested-restore) | Explained |
 | Operations | [A secret rotation breaks production](#secret-rotation) | Explained |
@@ -67,6 +89,9 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Operations | [Clock skew and everyone's cron at :00](#clock-skew-cron) | Explained |
 | Operations | [The same incident happens again because actions never finish](#postmortem-no-actions) | Explained |
 | Operations | [On-call burnout and a single point of knowledge](#oncall-burnout) | Explained |
+| Operations | [The logging pipeline takes the application down with it](#logging-takes-down-service) | Explained |
+| Operations | [The health check depends on the database and kills every pod](#healthcheck-checks-db) | Explained |
+| Operations | [A daylight saving change breaks billing and schedules](#dst-timezone-bug) | Explained |
 | Famous public incidents | [Facebook 2021: the tools to fix the outage depended on the network that was down](#famous-facebook-bgp) | Runnable |
 | Famous public incidents | [Knight Capital 2012: one of eight servers kept the old code](#famous-knight-capital) | Runnable |
 | Famous public incidents | [CrowdStrike 2024: a content update crashed millions of machines](#famous-crowdstrike) | Explained |
@@ -291,6 +316,98 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** The data plane can keep running while the control plane is sick, but you cannot scale or fix. I watch API latency and object counts, and I clean up Jobs and revisions.
 
+<a id="registry-outage-scaleout"></a>
+### The container registry is down while traffic doubles
+
+*Runnable.* Failure: Traffic x3 and the registry is unreachable. Fix: Pre-pull images on nodes and mirror the registry in your own account.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A public registry rate limit or outage during a traffic peak. | The scale-out path depended on an external service nobody listed as a dependency. It had never been tested with that service down. | List what a new pod needs to start. Every item on that list is a dependency of your autoscaler. |
+
+**What you see.** Traffic climbs, the HPA asks for more pods, and the new pods sit in ImagePullBackOff. Existing pods are overloaded. The dashboard says desired 12, ready 4.
+
+**Why it happens.** Autoscaling only works if a new pod can start. A start needs the image. If the registry is slow, rate limited or down, every new pod fails to pull. The fleet you already have carries all the load, and the autoscaler keeps asking for pods that cannot arrive.
+
+**How to confirm it.** Pod events show ImagePullBackOff or ErrImagePull. Desired replicas far above ready replicas. Registry status page or 429 errors in kubelet logs. Nodes that already have the image start fine, new nodes do not.
+
+**Fix now.** Point the deployment at a mirror or a cached tag if one exists. Scale up on nodes that already hold the image. Turn on load shedding so the pods you have keep serving.
+
+**Fix for good.** Mirror the images you depend on into your own registry in the same region. Pre-pull or bake the image into the node image for critical services. Use a pull-through cache. Keep a minimum replica count high enough to survive a registry outage without scaling.
+
+**Trade-offs.** Mirrors and baked images cost storage and a sync pipeline, and they can go stale. Higher minReplicas costs money all day. The cost is small compared with an outage that you cannot scale out of.
+
+> **Say it in an interview.** Scale-out has hidden dependencies: the registry, the node pool, IP addresses and quota. I mirror critical images, pre-pull them, and keep enough baseline capacity that a registry outage does not stop us from surviving a peak.
+
+<a id="pdb-blocks-drain"></a>
+### A PodDisruptionBudget blocks a node drain
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A node upgrade or autoscaler scale-down that needs to evict pods. | The budget and the replica count were chosen separately, and the combination left no room to move. | A rule that blocks all change is not safety. It is a delayed incident. |
+
+**What you see.** A node upgrade hangs for hours. kubectl drain keeps saying it cannot evict a pod. Nothing is broken, nothing moves.
+
+**Why it happens.** A PodDisruptionBudget says how many pods of a service may be down at once. If minAvailable equals the replica count, or only one replica exists, no eviction is ever allowed. The budget protects availability, and also freezes maintenance. Pods that are not ready count against the budget too.
+
+**How to confirm it.** Drain output with Cannot evict pod as it would violate the pod's disruption budget. kubectl get pdb shows ALLOWED DISRUPTIONS 0. A deployment with one replica or a stuck unready pod.
+
+**Fix now.** Scale the deployment up by one so a pod can move. Fix the unready pod. As a last resort, edit the budget for the maintenance window and put it back.
+
+**Fix for good.** Use maxUnavailable instead of an exact minAvailable. Run at least two or three replicas for anything with a budget. Add a check in CI that rejects budgets with zero allowed disruptions. Spread pods over zones.
+
+**Trade-offs.** Looser budgets allow faster maintenance and slightly less headroom during it. Strict budgets feel safe but make upgrades a manual job, and manual jobs get skipped.
+
+> **Say it in an interview.** A PDB is a contract between availability and operability. I size it so at least one disruption is always allowed, and I test node drains regularly so upgrades are boring.
+
+<a id="hpa-flapping"></a>
+### The autoscaler flaps up and down every few minutes
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A traffic level near a scaling threshold. | Default HPA behavior with a noisy metric and no scale-down damping. | Control loops need damping. Without it they oscillate. |
+
+**What you see.** Replica count saws between 4 and 12. Pods start and stop constantly. Latency spikes each time it scales down, and costs and cold starts go up.
+
+**Why it happens.** The HPA reacts to a metric that changes because of its own actions. More pods lower the average CPU, which scales down, which raises the average CPU, which scales up. Short stabilization windows, a bursty metric and slow startup make it worse.
+
+**How to confirm it.** A sawtooth in replica count and the metric that drives it. HPA events alternating between scale up and scale down. Latency spikes right after scale-down events.
+
+**Fix now.** Raise minReplicas to the stable level. Set a longer scale-down stabilization window.
+
+**Fix for good.** Use a scale-down stabilization window of several minutes and a policy that removes few pods at a time. Scale on a smoother or leading metric like requests per second. Make startup fast. Add readiness gates so cold pods do not take traffic early.
+
+**Trade-offs.** Slower scale-down costs a bit more for a while. Faster scale-up with slow scale-down is almost always the right asymmetry.
+
+> **Say it in an interview.** Autoscalers are feedback loops. I make them quick to grow and slow to shrink, smooth the input signal, and watch for oscillation as a sign of a badly tuned loop.
+
+<a id="node-scaleup-lag"></a>
+### Pods are Pending because new nodes take minutes to arrive
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A burst that needs more nodes than are available. | Capacity planning assumed scale-out was instant, and no headroom was reserved. | The slowest layer sets your real reaction time. |
+
+**What you see.** The HPA scales pods fast, but they sit Pending for four to seven minutes. The burst is over before the capacity shows up.
+
+**Why it happens.** Pods need a node. Adding a node means asking the cloud for an instance, booting an OS, joining the cluster, pulling images and passing checks. That chain takes minutes. The pod autoscaler looks fast and the node layer is the slow part.
+
+**How to confirm it.** Pods in Pending with a FailedScheduling event, then a node appearing minutes later. Cluster autoscaler or Karpenter logs showing provisioning time. Instance capacity errors for the chosen instance type.
+
+**Fix now.** Manually add nodes or temporarily raise the node group minimum. Reduce what each pod requests if requests are inflated.
+
+**Fix for good.** Keep warm headroom with low priority placeholder pods that real pods preempt. Allow several instance types so one capacity shortage does not block you. Use pre-baked node images and image pre-pull. Right-size requests so bin packing works.
+
+**Trade-offs.** Headroom costs money all the time. Placeholder pods make it explicit and tunable. The alternative is paying with customer errors during the burst.
+
+> **Say it in an interview.** Pod scale is quick and node scale is slow. I keep placeholder headroom, diversify instance types and measure the time from Pending to Ready as an SLI of the platform.
+
 ---
 
 ## Networking
@@ -479,6 +596,144 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** I state RTO and RPO, use fast failover mechanisms above DNS, rehearse the evacuation, and keep the passive region warm and tested.
 
+<a id="mesh-cert-rotation"></a>
+### Service mesh certificates rotate and 30 percent of calls fail
+
+*Runnable.* Failure: Mesh mTLS certificates fail to rotate on some pods. Fix: Fix the issuer, restart stale sidecars and alert on certificate age.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A renewal failure in the mesh control plane or a rotated trust root. | Renewal was automatic and therefore unmonitored. The first sign of trouble was customer errors. | Automation that nobody watches is a time bomb with a long fuse. |
+
+**What you see.** Calls between a few services fail with connection resets and TLS handshake errors. Only some pods are affected. Restarting a pod fixes it for that pod. Nothing was deployed.
+
+**Why it happens.** Sidecar proxies hold short-lived workload certificates and renew them on a schedule. If the issuing CA, the trust bundle or the renewal path breaks, some sidecars keep an expired certificate. Their peers reject them. The failure is partial because each sidecar expires at a different moment.
+
+**How to confirm it.** Handshake and certificate errors in the proxy logs. A certificate age or expiry metric per workload. Failures that follow specific pods instead of specific endpoints. The control plane shows issuance errors.
+
+**Fix now.** Fix the issuer or trust bundle first. Then restart the pods holding stale certificates. If the mesh allows it, switch the affected namespace to permissive mode for a short time while you repair.
+
+**Fix for good.** Alert on certificate time to expiry and on issuance failures. Use long enough lifetimes that a short control plane outage does not matter. Rehearse a root CA rotation in a test cluster. Keep a documented break-glass path.
+
+**Trade-offs.** Short-lived certificates are safer if one leaks, but they make you depend on the issuer being up. Permissive mode removes the failure and also removes encryption and identity checks. Use it only as a time-boxed bridge.
+
+> **Say it in an interview.** A mesh moves trust into the platform, so certificate renewal is now a tier-0 control loop. I alert on expiry and issuance failure, I rehearse CA rotation, and I know the break-glass mode and its cost.
+
+<a id="reconnect-storm"></a>
+### Everyone reconnects at once after a restart
+
+*Runnable.* Failure: A gateway restarts and every client reconnects in the same second. Fix: Exponential backoff with jitter on clients, plus a connection rate limit.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A routine deploy or a brief network blip of a long-lived connection tier. | All clients had the same retry behavior and the server had no limit on how fast it accepted new connections. | Randomness is a reliability feature. Identical clients behave like one giant client. |
+
+**What you see.** A WebSocket or push gateway restarts for a normal deploy. The new pods come up and are immediately flattened. Errors last for minutes after a restart that should take seconds.
+
+**Why it happens.** When a server restarts, every connected client notices at the same time and retries at once. The first fixed retry delay lines them all up in one wave. The new server must do the expensive part (TLS, auth, state load) for every client together, so it falls over, and the next wave comes.
+
+**How to confirm it.** A spike in new connections per second right after a restart. High CPU in TLS and auth. Client logs showing the same retry interval. Errors that repeat in waves with a fixed period.
+
+**Fix now.** Rate limit new connections at the load balancer. Roll gateway pods one at a time with a long drain. Add capacity before the restart, not after.
+
+**Fix for good.** Clients use exponential backoff with full jitter. Servers send a random reconnect delay when they drain. Cap connections per second per pod. Cheap resume tokens avoid a full login on reconnect.
+
+**Trade-offs.** Jitter slows the average recovery a little. Draining slowly makes deploys longer. Both are small prices compared with a self-inflicted outage on every release.
+
+> **Say it in an interview.** Synchronized clients are a thundering herd. I add jitter on the client, drain slowly on the server, and rate limit new connections so a restart never becomes an outage.
+
+<a id="tls-handshake-cpu"></a>
+### TLS handshakes eat the CPU after a restart
+
+*Runnable.* Failure: Every request does a full TLS handshake and burns CPU. Fix: Session resumption, keep-alive and TLS offload at the edge.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A restart or traffic spike that creates many new connections at once. | Capacity was measured with warm, long-lived connections. The cold-start cost was never part of the model. | Measure cold as well as warm. The first request is the expensive one. |
+
+**What you see.** CPU is high but the application code looks idle. Latency is bad right after restarts and traffic spikes. Profiles show most time in cryptography.
+
+**Why it happens.** A full TLS handshake is expensive, especially with RSA keys or many short connections. If clients do not reuse connections and sessions do not resume, each request pays that cost. Capacity that looked fine with warm connections disappears.
+
+**How to confirm it.** CPU split in a profile shows crypto functions on top. New connections per second is close to requests per second. Low session resumption rate. Latency improves for clients that keep connections open.
+
+**Fix now.** Terminate TLS at the load balancer or edge. Turn on keep-alive on both sides. Add capacity until the fix lands.
+
+**Fix for good.** Enable TLS session tickets or TLS 1.3 resumption. Prefer ECDSA certificates. Use HTTP/2 or HTTP/3 to multiplex over one connection. Track handshakes per second as a capacity metric.
+
+**Trade-offs.** Terminating TLS at the edge means traffic inside is plain unless you re-encrypt. Session tickets need key rotation done well. Both are manageable and worth it.
+
+> **Say it in an interview.** Handshakes are a hidden cost per new connection. I reuse connections, resume sessions and measure handshakes per second so capacity planning reflects reality.
+
+<a id="conntrack-table-full"></a>
+### The kernel connection tracking table fills up
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A traffic increase or a client that stops reusing connections. | A default kernel limit was never part of capacity planning and had no alert. | Every shared table has a size. Find it before it finds you. |
+
+**What you see.** Random connections time out or are dropped on busy nodes. Some requests hang at connect. dmesg shows nf_conntrack table full, dropping packet. CPU and memory look fine.
+
+**Why it happens.** Linux tracks every connection through NAT and firewall rules in a fixed-size table. Busy nodes, short connections and long timeouts fill it. When it is full, the kernel silently drops new connections. Containers and kube-proxy rely on it heavily.
+
+**How to confirm it.** The conntrack count versus its max on the node. Kernel log messages about the table. Connect timeouts, not read timeouts. Problems tied to specific nodes with many pods.
+
+**Fix now.** Raise nf_conntrack_max and the hash size on the affected nodes. Move the noisiest workloads to other nodes.
+
+**Fix for good.** Alert on conntrack usage above 70 percent. Reuse connections with keep-alive and pooling. Lower timeouts for closed connections. Use eBPF-based dataplanes that skip conntrack for service traffic. Spread chatty pods.
+
+**Trade-offs.** A bigger table uses more kernel memory. Lower timeouts can break idle long connections. Keep-alive is the real fix and needs client changes.
+
+> **Say it in an interview.** Networking limits hide in the kernel. I track conntrack usage, reuse connections, and know which workloads create short-lived connections at high rates.
+
+<a id="mtu-blackhole"></a>
+### Small requests work and large ones hang
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A new tunnel, VPN or overlay network in the path. | The link size changed and a security rule hid the signal that tells senders to adapt. | Blocking diagnostics to be safe can make failures invisible. |
+
+**What you see.** Health checks pass. Small API calls work. Uploads, large responses or some TLS handshakes hang until they time out. It only affects traffic through a new tunnel or VPN.
+
+**Why it happens.** Each network link has a maximum packet size. Tunnels and overlays add headers, so the usable size shrinks. Large packets need fragmenting or the sender must learn the smaller size from ICMP messages. If a firewall drops those ICMP messages, the sender never learns, and large packets disappear silently.
+
+**How to confirm it.** Ping with the do-not-fragment flag and increasing size to find the real limit. A packet capture showing retransmissions of full-size packets. Failures that depend on payload size, not on the endpoint.
+
+**Fix now.** Lower the MTU on the interface or clamp the TCP MSS on the tunnel. Allow the needed ICMP messages through firewalls.
+
+**Fix for good.** Set a consistent MTU across the whole path, including overlays. Clamp MSS at tunnel edges. Include a large-payload test in network acceptance checks. Do not block ICMP blindly.
+
+**Trade-offs.** A smaller MTU means more packets for the same data and a little less throughput. It is a small cost for a path that works for every size.
+
+> **Say it in an interview.** If small works and big hangs, I think MTU first. I find the real path MTU, clamp MSS and make sure ICMP is not blocked.
+
+<a id="idle-timeout-mismatch"></a>
+### Idle connections are cut in the middle by a load balancer
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A quiet period followed by new traffic on pooled connections. | Timeouts at different layers were set by different teams and never compared. | Draw the timeout chain on one page. Mismatches show up immediately. |
+
+**What you see.** A trickle of requests fail with connection reset, but only on connections that were idle for a minute or so. Retrying works. It shows up as random 502 errors.
+
+**Why it happens.** A load balancer, NAT or firewall drops idle connections after its idle timeout. If the client or server keeps the connection in its pool for longer, it will reuse a socket that is already dead. The first request on it fails.
+
+**How to confirm it.** 502 or reset errors with a pattern near the idle timeout of a layer. Connection ages in the pool longer than the shortest timeout in the path. A packet capture showing a reset after an idle gap.
+
+**Fix now.** Retry idempotent requests once on a fresh connection. Lower the pool idle time below the shortest timeout.
+
+**Fix for good.** Order timeouts so the application idle timeout is shorter than the load balancer and the proxy in front. Turn on TCP keepalive or HTTP keep-alive pings. Document every idle timeout in the path.
+
+**Trade-offs.** Shorter pool idle times open more connections and cost handshakes. Keepalive adds small traffic. Both are cheap.
+
+> **Say it in an interview.** Timeouts must be ordered along the whole path. The side that is closest to the user should be the last to give up, and the connection pool should never hold a socket longer than the path allows.
+
 ---
 
 ## Database
@@ -644,6 +899,98 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** Averages hide hot shards. I watch the max per-shard load, pick keys for even access, and salt or cache the few keys that are too hot for one node.
 
+<a id="batch-job-starves-oltp"></a>
+### A nightly batch job starves the live database
+
+*Runnable.* Failure: A heavy report job runs against the primary at peak. Fix: Run it on a replica with resource limits, off peak.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A scheduled report or backfill at a busy time. | Everything shared one database with no workload isolation, and no one owned the cron schedule. | A cron job is production traffic. Give it limits, an owner and a place that is not the primary. |
+
+**What you see.** Every night, or every hour on the hour, latency climbs and a share of requests fail. It clears itself after a while. People blame the network.
+
+**Why it happens.** A scheduled job scans big tables on the same database that serves customer traffic. It competes for CPU, I/O and buffer cache. Interactive queries slow down, connections pile up and timeouts start. The job is slow too, so the overlap is long.
+
+**How to confirm it.** Failures line up with a cron schedule. Active sessions show the same long-running query. Disk I/O and buffer cache hit rate shift when the job starts. Query logs identify the job user.
+
+**Fix now.** Pause or kill the job. Re-run it later with a smaller batch size. Throttle it with sleeps between batches.
+
+**Fix for good.** Run analytics on a read replica or a warehouse. Give the job its own database role with resource limits and a statement timeout. Chunk the work with keyset pagination. Schedule outside peak and alert on jobs that overrun.
+
+**Trade-offs.** Replicas lag, so reports may be a little stale. A separate warehouse adds a pipeline to maintain. Throttling makes the job slower, which is usually fine.
+
+> **Say it in an interview.** Batch and interactive workloads need isolation. I move heavy jobs off the primary, limit them with roles and timeouts, and chunk the work so they cannot hurt customers.
+
+<a id="long-transaction-bloat"></a>
+### One forgotten transaction bloats the database
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A client that opened a transaction and never finished it. | No limit on transaction age and no alert, so the problem grew quietly for weeks. | Slow leaks need alerts on the leak, not on the symptoms. |
+
+**What you see.** Disk usage keeps growing, queries get slower week by week, and vacuum seems to run without freeing space. One session has been idle in transaction for days.
+
+**Why it happens.** In databases with MVCC, old row versions can only be removed once no transaction might still need them. A long-running or idle transaction holds that cleanup back. Dead rows pile up, tables and indexes bloat and scans get slower.
+
+**How to confirm it.** A query on active sessions ordered by transaction start time. Dead tuple counts rising. Autovacuum running often with little effect. Table size far larger than live data.
+
+**Fix now.** Find and end the old transaction. Run a vacuum. For severe bloat, rebuild the table or index online with the safe tooling for your database.
+
+**Fix for good.** Set idle-in-transaction and statement timeouts. Alert on the age of the oldest transaction. Tune autovacuum for hot tables. Make sure application code does not keep transactions open while doing slow work.
+
+**Trade-offs.** Timeouts can kill legitimate long jobs, so give those jobs their own role with different limits. Aggressive autovacuum uses I/O.
+
+> **Say it in an interview.** The oldest open transaction decides how much garbage the database can collect. I alert on its age and enforce timeouts so no client can hold the system hostage.
+
+<a id="int-id-overflow"></a>
+### An auto-increment ID runs out of numbers
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| The sequence passes the maximum value of its type. | A type chosen years ago for a smaller system, with no monitoring of how close it was getting. | Every counter has a ceiling. Put the date on a calendar. |
+
+**What you see.** Inserts suddenly start failing on one table with a value out of range error. Everything else works. The table has been growing for years and nobody planned for this day.
+
+**Why it happens.** A 32-bit signed integer ends at about 2.1 billion. A busy table with a serial or auto-increment column can reach that number. The next insert fails, and changing the type on a huge table needs a rewrite that can lock it for hours.
+
+**How to confirm it.** Compare the current maximum ID to the type limit for every table and sequence. Growth rate per day to predict the date. Insert errors on a single table.
+
+**Fix now.** If there are gaps, reset the sequence into a safe range as a short bridge. Otherwise start the online migration to a bigger type right away.
+
+**Fix for good.** Use 64-bit IDs for new tables. Alert at 50 and 80 percent of the range. Migrate with expand and contract: add a new column, backfill in batches, switch reads and writes, then drop the old one.
+
+**Trade-offs.** Bigger IDs use more space in tables, indexes and foreign keys. The cost is small compared with a forced emergency migration.
+
+> **Say it in an interview.** Capacity includes the limits of data types. I scan for sequences approaching their limit and migrate early using expand and contract.
+
+<a id="n-plus-one"></a>
+### A page makes one query to list and one per row
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A customer with a lot more data than anything in the test set. | Tests and staging used tiny data, and nothing measured work per request. | Performance bugs need production-shaped data to show up. |
+
+**What you see.** A page is fast in development and slow in production. Latency grows with the size of the customer's data. The database shows thousands of tiny identical queries per request.
+
+**Why it happens.** Code loads a list, then loops and runs a query per item, often hidden behind an ORM property. With 10 rows that is 11 queries. With 5000 rows it is 5001. Network round trips dominate the time and the database does a lot of small work.
+
+**How to confirm it.** A trace showing many repeated spans for the same query. Query count per request in APM. A statement with huge call counts and low time each.
+
+**Fix now.** Add eager loading or a join for that endpoint. Add a limit and pagination.
+
+**Fix for good.** Use batch loading or joins by default. Add query count assertions in tests for key endpoints. Show query counts in development. Cache stable lookups. Paginate everything that is a list.
+
+**Trade-offs.** Big joins can be slow too, and eager loading can fetch more than needed. Measure and pick the right shape for each endpoint.
+
+> **Say it in an interview.** I look at queries per request, not only query time. N plus one hides in code that looks innocent, so I add tests that count queries.
+
 ---
 
 ## Cache
@@ -693,6 +1040,75 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Failing open sends more load to the database, so it needs protection (see stampede). A local cache can serve slightly stale values.
 
 > **Say it in an interview.** A cache should be a soft dependency. Short timeout, breaker and fallback, and I test by killing it on purpose. Hot keys need replication or a local cache, not more shards.
+
+<a id="hot-key-cache"></a>
+### One viral item melts a single cache shard
+
+*Runnable.* Failure: One key gets a large share of all reads. Fix: Add a small in-process cache and replicate or salt the hot key.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A promotion, news event or viral link sends many reads to one object. | Capacity planning assumed even access. Real traffic follows a power law. | Averages hide hot spots. Always look at the busiest node, not the mean. |
+
+**What you see.** Average cache and database metrics look fine. One cache node is at 100 percent CPU and its network is saturated. A slice of requests time out. It started with a promotion or a viral link.
+
+**Why it happens.** A cache cluster spreads keys across nodes by hash. That spreads keys, not traffic. If one key receives a large share of reads, the node that owns it takes all of that load, and adding nodes does not help because the key still lives on one node.
+
+**How to confirm it.** Per-node CPU and bytes out are very uneven. A top-keys report or sampled key access shows one key far ahead. Errors correlate with one shard, not with all of them.
+
+**Fix now.** Put a short TTL in-process cache in front of the shared cache for that key. Or copy the key under several names and read a random one.
+
+**Fix for good.** Detect hot keys automatically and promote them to a local cache. Use key salting for known hot objects. Consider request coalescing and CDN caching for public content. Load test with a skewed key distribution.
+
+**Trade-offs.** Local caches can serve stale data for a few seconds and use more memory. Salted keys make invalidation harder because you must clear every copy.
+
+> **Say it in an interview.** Cache scaling is about traffic distribution, not key distribution. I look at per-node load, add local caching for hot keys, and test with skewed access patterns.
+
+<a id="negative-cache-outage"></a>
+### A temporary error gets cached as a permanent miss
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A short outage of the data source. | The cache layer treated every response the same, including errors. | Caches preserve mistakes as faithfully as they preserve answers. |
+
+**What you see.** A dependency has a brief outage. It recovers in minutes, but users keep seeing not found or empty results for an hour. Purging the cache fixes it immediately.
+
+**Why it happens.** Some caches also store failures or empty answers to protect the source. If the cache stores a timeout or a 404 caused by an outage, with a long TTL, the failure outlives the outage. DNS resolvers and CDNs do this too.
+
+**How to confirm it.** Cached responses that are errors or empty bodies. A fix on the source that does not change user results until a purge. Cache keys with surprising TTLs on error responses.
+
+**Fix now.** Purge the affected keys or the whole prefix. Lower the TTL temporarily.
+
+**Fix for good.** Never cache transient errors. Cache real not-found with a short TTL. Mark errors as not cacheable with the correct headers. Test the outage case and check what is stored.
+
+**Trade-offs.** Not caching errors means a failing source takes more load, so pair it with a breaker or serve-stale-on-error for known good data.
+
+> **Say it in an interview.** A cache must distinguish a real answer from a failure. I cache not-found briefly, never cache transient errors, and prefer serving stale good data during an outage.
+
+<a id="cdn-vary-poisoning"></a>
+### The CDN serves one user's response to another
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A new endpoint or header change that made a personalized response cacheable. | Caching defaults were permissive and the cache key did not match what the response depended on. | The cache key must include everything the response depends on. |
+
+**What you see.** Users see content in the wrong language or, worse, someone else's data. It only happens on cached pages and disappears after a purge.
+
+**Why it happens.** A CDN caches by URL and a few headers. If a response depends on a cookie, an Authorization header or Accept-Language and the cache key does not include it, the first response is stored and shown to everyone. Missing Cache-Control or a wrong Vary header causes it.
+
+**How to confirm it.** The same URL returns different bodies for different users. Responses with Set-Cookie or personal data that are cache hits. CDN logs showing a hit on authenticated paths.
+
+**Fix now.** Purge and set Cache-Control private or no-store on personalized responses. Disable caching for the affected path at the CDN.
+
+**Fix for good.** Treat caching as opt-in per path. Send private, no-store for anything user-specific. Set correct Vary headers. Add tests that request as two users and compare. Keep personalized APIs on a different hostname or path prefix.
+
+**Trade-offs.** Less caching means more origin load. Cache only what is truly public, and use edge compute or tokens for personalization.
+
+> **Say it in an interview.** A shared cache is a place where data leaks happen. I default to no-store for user data, set Vary carefully and test with two identities.
 
 ---
 
@@ -955,6 +1371,75 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** A queue is a buffer, not a bottomless pit. I bound it, give priorities their own lanes, limit producers and alert on message age.
 
+<a id="out-of-order-events"></a>
+### Events arrive out of order and state ends up wrong
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A retry or a rebalance that delivers an older event after a newer one. | The design assumed global ordering that the platform never promised. | Design for the delivery guarantees you have, not the ones you wish for. |
+
+**What you see.** An order shows shipped, then pending. A user is deleted, then recreated by a late event. Data in the read model disagrees with the source and it is hard to reproduce.
+
+**Why it happens.** Queues usually guarantee order only within a partition or a single consumer. Retries, parallel consumers and multiple partitions reorder events. A consumer that simply applies each event in the order received can overwrite newer state with older state.
+
+**How to confirm it.** Events with decreasing version or timestamp for the same entity. Rare mismatches between the source of truth and the downstream copy. A trace that shows a retry delivering an old event late.
+
+**Fix now.** Rebuild the downstream state from the source of truth. Pause the consumers that are reordering.
+
+**Fix for good.** Partition by entity key so one entity is handled in order. Put a version or sequence number on each event and ignore stale ones. Make handlers idempotent. Reconcile read models against the source on a schedule.
+
+**Trade-offs.** Strict ordering limits parallelism. Version checks need the producer to maintain a counter. Reconciliation costs compute and finds drift early.
+
+> **Say it in an interview.** Order is not free. I key by entity, carry versions, make handlers idempotent and reconcile regularly, because at-least-once delivery will eventually reorder something.
+
+<a id="visibility-timeout-duplicates"></a>
+### Slow jobs get processed twice because the lease expired
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A job that runs longer than its lease. | The timeout was set once from the average job time, not the worst case. | Size leases from the tail, not the average. |
+
+**What you see.** Customers get two emails or are charged twice. It only happens on the slowest jobs. The queue shows messages being redelivered while the first worker is still running.
+
+**Why it happens.** Queues like SQS hide a message for a visibility timeout while a worker processes it. If the job takes longer, the message becomes visible again and a second worker takes it. Both finish. Without idempotency, the side effect happens twice.
+
+**How to confirm it.** The same message ID received more than once. Processing time near or above the visibility timeout. Duplicate side effects for the same business key.
+
+**Fix now.** Increase the visibility timeout above the longest job. Add a dedupe check on the business key before the side effect.
+
+**Fix for good.** Extend the lease with a heartbeat while the job runs. Make every handler idempotent using an idempotency key stored with the result. Split slow jobs into steps. Alert when processing time approaches the timeout.
+
+**Trade-offs.** A long timeout delays retries of really failed jobs. Idempotency keys need storage and a decision about how long to keep them.
+
+> **Say it in an interview.** At-least-once means duplicates are normal. I make handlers idempotent, extend leases with heartbeats and watch processing time against the lease.
+
+<a id="exactly-once-myth"></a>
+### The team believes the system delivers exactly once
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A lost acknowledgement or a retry after a timeout. | A marketing claim was treated as a guarantee for the whole system. | Read the boundary of every guarantee. It usually ends sooner than you think. |
+
+**What you see.** A design review says the broker gives exactly-once delivery, so handlers have no dedupe. After a network blip a payment event is applied twice and nobody can explain how.
+
+**Why it happens.** Exactly-once across a network boundary is not something a broker can promise on its own. A message can be delivered, the acknowledgement lost, and the message sent again. Some systems offer exactly-once inside their own boundary, and the moment a handler writes to an outside system, that guarantee stops.
+
+**How to confirm it.** Duplicate effects for one logical event. Redelivery counts in broker metrics. A handler that calls an external API without an idempotency key.
+
+**Fix now.** Find the duplicates and reverse them. Add a dedupe table keyed on the event ID to the affected handler.
+
+**Fix for good.** Treat delivery as at-least-once and make the effect idempotent. Use idempotency keys for external calls. Store processed event IDs with the result in the same transaction as the state change. Use the transactional outbox pattern for publishing.
+
+**Trade-offs.** Dedupe storage and extra writes add latency and cost. They are far cheaper than refunds and trust loss.
+
+> **Say it in an interview.** I design for at-least-once delivery with idempotent effects. Exactly-once is an outcome you build with keys and transactions, not a setting you turn on.
+
 ---
 
 ## Isolation and blast radius
@@ -1146,6 +1631,52 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Count mode delays protection. Use a short count period for urgent threats and a longer one for broad rules.
 
 > **Say it in an interview.** Security controls are changes too. Count mode first, staged enforcement, edge-level SLIs and a fast rollback.
+
+<a id="feature-flag-debt"></a>
+### Old feature flags turn into hidden production risk
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| An incident where someone flips an old flag and the result is a surprise. | Adding flags had a process and removing them did not. | If creating a thing has a process and deleting it does not, you will accumulate it forever. |
+
+**What you see.** Nobody knows what half the flags do. Turning one off during an incident breaks something unrelated. A flag that was set years ago blocks a new release.
+
+**Why it happens.** Flags are cheap to add and expensive to remove. Over time, combinations multiply, tests only cover a few of them and the code has many paths nobody uses. A flag with no owner is a switch nobody dares to touch.
+
+**How to confirm it.** Flags with no owner or expiry. Flags that have had the same value for months. Code paths guarded by flags that are 100 percent on everywhere.
+
+**Fix now.** List flags by age and last change. Remove the ones that are fully rolled out. Document the ones that are kill switches.
+
+**Fix for good.** Every flag has an owner, a purpose and a removal date. Create a removal ticket when the flag is created. Track stale flags on a dashboard. Test the default and the off path. Keep operational kill switches separate from release flags.
+
+**Trade-offs.** Cleanup takes engineering time that feels unrewarding. Skipping it makes every later release riskier.
+
+> **Say it in an interview.** Flags are temporary scaffolding. I require an owner and a removal date up front, and I keep a small set of long-lived kill switches that are tested on purpose.
+
+<a id="unpinned-dependency-breaks"></a>
+### An unpinned dependency changes and breaks the build
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| An upstream release or removal of a package or image. | Builds depended on whatever was newest at that moment. | If it is not pinned, someone else is deploying to your production. |
+
+**What you see.** Nothing in the repo changed, but the deploy fails or behaves differently today. The same commit built fine yesterday. Rolling back the code does not help.
+
+**Why it happens.** A build that resolves the latest version of a package, a base image or a tool at build time is not reproducible. An upstream release, a yanked package or a changed default alters the output without any change in your repo.
+
+**How to confirm it.** A diff of resolved dependency versions between a good and a bad build. Floating tags such as latest in Dockerfiles. Missing lock files.
+
+**Fix now.** Pin to the last known good versions and rebuild. Use the previous image by digest.
+
+**Fix for good.** Commit lock files and pin base images by digest. Use a dependency update bot to propose bumps through normal review. Keep a private mirror or cache so upstream outages and removals do not block builds. Scan new versions before adoption.
+
+**Trade-offs.** Pinning means you must update on purpose and watch for security fixes. A bot and a regular cadence make that routine.
+
+> **Say it in an interview.** A build should be reproducible. I pin versions and digests, update through reviewed pull requests, and keep a mirror so upstream surprises do not become our incidents.
 
 ---
 
@@ -1380,6 +1911,75 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Spreading knowledge slows individual incidents in the short term. It is the only way to scale a team and keep people.
 
 > **Say it in an interview.** Reliability is a people system. I cut alert noise, write runbooks others can use, train through shadowing and game days, and watch load per person.
+
+<a id="logging-takes-down-service"></a>
+### The logging pipeline takes the application down with it
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A sudden burst of log volume, for example a retry storm writing error lines. | The logging path was assumed to be free and had no limit and no failure mode defined. | Every dependency needs a failure mode. That includes the ones that help you debug. |
+
+**What you see.** The log aggregator is slow or full. Applications start blocking, memory climbs, and request latency rises. Turning off log shipping makes everything recover.
+
+**Why it happens.** Logging is on the request path more often than people think. If the log call is synchronous or the buffer is unbounded, a slow collector backs up into the application. Disk based buffers fill up. The tool built to help in an incident becomes the cause of one.
+
+**How to confirm it.** Application threads blocked in a logging call. Growing in-memory or disk buffers on log agents. Recovery after disabling the log sink. Error rates correlated with log volume spikes.
+
+**Fix now.** Disable or sample the noisy log source. Switch the agent to drop on overflow. Restart blocked processes.
+
+**Fix for good.** Make logging asynchronous with bounded buffers that drop instead of block. Rate limit noisy loggers. Separate the agent resources from the app. Treat the telemetry pipeline as a service with its own capacity and alerts.
+
+**Trade-offs.** Dropping logs under pressure loses some evidence. That is the right trade because the service stays up, and metrics still show what happened.
+
+> **Say it in an interview.** Observability must never block production. I use bounded, non-blocking logging, set drop policies and monitor the telemetry pipeline like any other dependency.
+
+<a id="healthcheck-checks-db"></a>
+### The health check depends on the database and kills every pod
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A short outage of a shared dependency. | A well meant deep health check coupled the whole fleet to one dependency. | Do not let a check make a small failure bigger than it was. |
+
+**What you see.** The database has a short hiccup. Every pod fails its health check at the same moment, the load balancer removes them all, and the whole service goes down for much longer than the database did.
+
+**Why it happens.** A health check that tests a shared dependency turns a partial problem into a total one. All instances share the same dependency, so all of them fail together. The platform then restarts or removes the pods, which adds cold starts and reconnect storms on top.
+
+**How to confirm it.** Health endpoint code calling the database or other remote services. Simultaneous failure of all pods. Recovery much slower than the dependency outage.
+
+**Fix now.** Change the check to a cheap local one. If needed, temporarily skip the dependency test with a flag.
+
+**Fix for good.** Liveness only answers is this process stuck. Readiness answers can this pod serve, and should not hard-fail for a shared dependency that all pods share. Report dependency health on a separate deep endpoint for dashboards. Degrade gracefully instead of failing the check.
+
+**Trade-offs.** A shallow check can leave a pod in rotation when its own connection pool is broken. Cover that with pool-level metrics and per-request failure handling.
+
+> **Say it in an interview.** Health checks should detect pod-local problems. Shared dependency failures should degrade the service, not remove every instance.
+
+<a id="dst-timezone-bug"></a>
+### A daylight saving change breaks billing and schedules
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| The clock change dates in a region the system serves. | Time was modelled as a simple number line in code, and local time was used inside the system. | Time is a data type with sharp edges. Use a library and test the edges. |
+
+**What you see.** On the night the clocks change, a job runs twice or not at all. Reports have a missing hour. Customers get an invoice for the wrong period.
+
+**Why it happens.** Local time is not continuous. One hour does not exist in spring and another happens twice in autumn. Code that stores local times, schedules by local clock or adds 24 hours to a timestamp makes wrong assumptions on those days.
+
+**How to confirm it.** Jobs running twice or skipped on the change dates. Timestamps with no timezone. Date math with fixed 86400 second days.
+
+**Fix now.** Re-run or correct the affected jobs by hand. Communicate to affected customers.
+
+**Fix for good.** Store and compute in UTC. Convert only for display. Schedule jobs in UTC or with a library that handles zones. Test the two DST dates and the leap day. Use idempotent jobs keyed by period.
+
+**Trade-offs.** UTC scheduling can surprise people who expect a local time. Document the rule and show both in the UI.
+
+> **Say it in an interview.** I keep time in UTC and treat local time as a display concern. I test DST boundaries and make periodic jobs idempotent per period.
 
 ---
 

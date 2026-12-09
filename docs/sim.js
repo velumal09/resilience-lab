@@ -42,6 +42,7 @@ export const CONTROLS = {
   probeFix: false, clientLimiter: false, diskFix: false, rebalance: false, waf: false,
   certRenew: false, readYourWrites: false, failOpen: false, memFix: false,
   fencing: false, oobAccess: false, deployVerify: false, shardSplit: false, backpressure: false,
+  imageCache: false, meshFix: false, jitterBackoff: false, hotKeyFix: false, tlsResume: false, jobIsolate: false,
 };
 
 export function createState(cfg = {}) {
@@ -97,10 +98,11 @@ export function step(s, ctl = {}) {
   if (k.autoscale || k.prescale) {
     const floor = k.prescale ? c.maxReplicas : c.replicas;
     const target = Math.min(c.maxReplicas, Math.max(floor, Math.ceil(load / (c.cap * 0.6))));
-    if (s.replicas < target) s.replicas = k.prescale ? target : s.replicas + 1;
+    if (f.registryDown && !k.imageCache) { /* new pods cannot pull their image, so scale-out is stuck */ }
+    else if (s.replicas < target) s.replicas = k.prescale ? target : s.replicas + 1;
     else if (s.replicas > target && !k.prescale) s.replicas--;
   }
-  const eff = s.replicas * (k.multiAz ? 1.5 : 1) * (f.lbSkew && !k.rebalance ? 0.5 : 1);   // N+1 per zone means running with headroom
+  const eff = s.replicas * (k.multiAz ? 1.5 : 1) * (f.lbSkew && !k.rebalance ? 0.5 : 1) * (f.tlsCpu && !k.tlsResume ? 0.45 : 1);   // N+1 per zone means running with headroom
 
   // ---- database failover
   if (!s.dbUp && k.failover) {
@@ -120,6 +122,7 @@ export function step(s, ctl = {}) {
   // ---- noisy tenant: extra traffic from one customer
   arrivals += f.noisyTenant ? (k.tenantLimit ? 50 : c.noisyExtra) : 0;
   arrivals += f.botFlood ? (k.waf ? 20 : c.botExtra) : 0;
+  if (f.reconnectStorm) { s.stormTicks = (s.stormTicks || 0) + 1; arrivals += s.stormTicks > 12 ? 0 : k.jitterBackoff ? 25 : 1400; }
 
   // ---- load shedding: serve what fits, reject the rest immediately
   const capacity = eff * c.cap;
@@ -138,7 +141,7 @@ export function step(s, ctl = {}) {
   // ---- cache and database
   const miss = f.cacheSlow && k.failOpen ? 1 : 1 - s.cacheHit;
   const stampede = k.coalesce ? 1 : 1 + 2 * miss;           // duplicate fetches for the same key
-  const dbLoad = arrivals * (c.readShare * miss * stampede + c.writeShare);
+  const dbLoad = arrivals * (c.readShare * miss * stampede + c.writeShare) + (f.batchJob && !k.jobIsolate ? 330 : 0);
   const dbCap = c.dbCap * (f.slowQuery && !k.dbIndex ? 0.15 : 1);
   const conns = k.pooler ? 20 : eff * c.connPerReplica;
   const maxConn = f.lowMaxConn ? 40 : c.maxConn;
@@ -167,6 +170,8 @@ export function step(s, ctl = {}) {
   const splitFail = f.splitBrain ? c.writeShare : 0;
   const partialFail = f.partialDeploy ? 0.125 : 0;
   const shardFail = f.hotPartition && !k.shardSplit ? 0.25 : 0;
+  const meshFail = f.meshCert && !k.meshFix ? 0.3 : 0;
+  const hotKeyFail = f.hotKey && !k.hotKeyFix ? 0.2 : 0;
 
   // ---- DNS and NAT
   const lookups = (f.dnsAmplify ? 6 : 1) / (k.nodeLocalDns ? 8 : 1);
@@ -177,7 +182,7 @@ export function step(s, ctl = {}) {
   const inner = capacity > 0
     ? 1 - (1 - dbFail) * (1 - overloadFail) * (1 - transient) * (1 - threadFail)
         * (1 - carrierFail) * (1 - deployFail) * (1 - dnsFail) * (1 - natFail)
-        * (1 - diskFail) * (1 - lagFail) * (1 - certFail) * (1 - splitFail) * (1 - partialFail) * (1 - shardFail)
+        * (1 - diskFail) * (1 - lagFail) * (1 - certFail) * (1 - splitFail) * (1 - partialFail) * (1 - shardFail) * (1 - meshFail) * (1 - hotKeyFail)
     : 1;
   const shedAll = (shed + shedLoad) / Math.max(1, load);
   const userFail = clamp01(shedAll + (1 - shedAll) * inner);
