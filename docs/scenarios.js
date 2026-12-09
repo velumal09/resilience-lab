@@ -1,9 +1,9 @@
-import { INSIGHTS } from "./insights.js?v=14";
-import { MORE } from "./batch2.js?v=14";
-import { BATCH3 } from "./batch3.js?v=14";
-import { LEVELS } from "./levels.js?v=14";
-import { BATCH4 } from "./batch4.js?v=14";
-import { LEVELS4 } from "./levels4.js?v=14";
+import { INSIGHTS } from "./insights.js?v=15";
+import { MORE } from "./batch2.js?v=15";
+import { BATCH3 } from "./batch3.js?v=15";
+import { LEVELS } from "./levels.js?v=15";
+import { BATCH4 } from "./batch4.js?v=15";
+import { LEVELS4 } from "./levels4.js?v=15";
 
 // Scenario catalog. Each entry explains one real failure: what you see, why it happens,
 // how to confirm it, the fix now, the fix for good, and the trade-off.
