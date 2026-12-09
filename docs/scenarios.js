@@ -1,7 +1,7 @@
-import { INSIGHTS } from "./insights.js?v=12";
-import { MORE } from "./batch2.js?v=12";
-import { BATCH3 } from "./batch3.js?v=12";
-import { LEVELS } from "./levels.js?v=12";
+import { INSIGHTS } from "./insights.js?v=13";
+import { MORE } from "./batch2.js?v=13";
+import { BATCH3 } from "./batch3.js?v=13";
+import { LEVELS } from "./levels.js?v=13";
 
 // Scenario catalog. Each entry explains one real failure: what you see, why it happens,
 // how to confirm it, the fix now, the fix for good, and the trade-off.
@@ -728,7 +728,7 @@ export const SCENARIOS = [
   {
     id: "famous-atlassian-delete", category: "Famous public incidents", title: "Atlassian 2022: a maintenance script permanently deleted live customer sites",
     symptom: "A clean-up job meant for unused apps runs against live customer sites. Sites disappear, support contacts are gone too, and recovery takes days because there is no quick undo.",
-    why: "From Atlassian's post-incident review: the script was given the wrong kind of identifiers (site IDs instead of app IDs) and the API accepted them. The script also offered a permanent delete mode alongside the normal recoverable one, and it was used in the permanent mode. Restoring needed a long manual process for a subset of customers, and some customer contact data was removed too, which complicated communication. Atlassian reported about 400 customers with a full outage.",
+    why: "From Atlassian's post-incident review: the script was given the wrong kind of identifiers (site IDs instead of app IDs) and the API accepted them. The script also offered a permanent delete mode alongside the normal recoverable one, and it was used in the permanent mode. Restoring needed a long manual process for a subset of customers, and some customer contact data was removed too, which complicated communication. Atlassian's figures differ between its updates, from roughly 400 to 775 customers affected. Some customers waited up to two weeks.",
     detect: "Deletion calls with unexpected volume or types. A sudden drop in active sites. Customers reporting missing sites. No soft-delete record to restore from.",
     fixNow: "Stop the script. Restore from backups. Set up direct communication with affected customers through another channel.",
     fixLong: "Soft delete with a retention period before any permanent delete. Typed identifiers so an API rejects the wrong kind of ID. Dry runs that show what will be deleted and need a second approval. Separate permanent-delete tools from routine tools. Keep contact data outside the blast radius. Test large-scale restore regularly.",

@@ -4250,7 +4250,7 @@ Sources: <https://about.gitlab.com/blog/postmortem-of-database-outage-of-january
 
 **Step by step.**
 
-1. An engineer follows an established playbook to slow down a billing subsystem by removing a few servers.
+1. An engineer debugging a billing subsystem that is running slower than expected uses a playbook command to remove a few servers.
 2. One input to the command is entered wrongly, so a much larger set of servers is removed.
 3. The removal takes out capacity for the index and placement subsystems in the region.
 4. Requests to store and fetch files start to fail.
@@ -4337,16 +4337,16 @@ Sources: <https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-
 2. The list given to the script contains site IDs instead of app IDs.
 3. The interface accepts them without complaint.
 4. The script runs in permanent delete mode, so deleted items cannot be undone with a normal restore.
-5. Live customer sites disappear and about 400 customers have a full outage.
+5. Live customer sites disappear. Atlassian's figures vary between updates, from roughly 400 to 775 customers affected.
 6. Some customer contact data is removed too, so reaching customers is harder.
 7. The team stops the script and starts a long manual restore from backups.
-8. Sites are restored in stages over days.
+8. Sites are restored in stages, and some customers wait up to two weeks.
 
 **Key terms.** Soft delete: Marking data as deleted but keeping it for a time so it can be restored. Dry run: Running a tool in a mode that only shows what it would do. Typed identifier: An ID that carries its kind so the wrong kind is rejected. Blast radius: How much harm one action can cause.
 
 **What you see.** A clean-up job meant for unused apps runs against live customer sites. Sites disappear, support contacts are gone too, and recovery takes days because there is no quick undo.
 
-**Why it happens.** From Atlassian's post-incident review: the script was given the wrong kind of identifiers (site IDs instead of app IDs) and the API accepted them. The script also offered a permanent delete mode alongside the normal recoverable one, and it was used in the permanent mode. Restoring needed a long manual process for a subset of customers, and some customer contact data was removed too, which complicated communication. Atlassian reported about 400 customers with a full outage.
+**Why it happens.** From Atlassian's post-incident review: the script was given the wrong kind of identifiers (site IDs instead of app IDs) and the API accepted them. The script also offered a permanent delete mode alongside the normal recoverable one, and it was used in the permanent mode. Restoring needed a long manual process for a subset of customers, and some customer contact data was removed too, which complicated communication. Atlassian's figures differ between its updates, from roughly 400 to 775 customers affected. Some customers waited up to two weeks.
 
 **How to confirm it.** Deletion calls with unexpected volume or types. A sudden drop in active sites. Customers reporting missing sites. No soft-delete record to restore from.
 

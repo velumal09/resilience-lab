@@ -1,5 +1,5 @@
-import { createState, step, applyFault, run, CONTROLS } from "./sim.js?v=12";
-import { SCENARIOS, CATEGORIES } from "./scenarios.js?v=12";
+import { createState, step, applyFault, run, CONTROLS } from "./sim.js?v=13";
+import { SCENARIOS, CATEGORIES } from "./scenarios.js?v=13";
 
 const $ = (id) => document.getElementById(id);
 const cmp = { "<": (a, b) => a < b, ">": (a, b) => a > b };

@@ -1821,7 +1821,7 @@ export const LEVELS = {
  "famous-s3-typo": {
   "basics": "A big storage service keeps files for many websites and apps. It has hidden internal parts that track where each file is and where new ones should go. An engineer followed a normal playbook to remove a few servers, but the command removed many more. Those internal parts stopped working and many other services, which depend on the storage, failed too. Restarting them took longer than anyone expected.",
   "steps": [
-   "An engineer follows an established playbook to slow down a billing subsystem by removing a few servers.",
+   "An engineer debugging a billing subsystem that is running slower than expected uses a playbook command to remove a few servers.",
    "One input to the command is entered wrongly, so a much larger set of servers is removed.",
    "The removal takes out capacity for the index and placement subsystems in the region.",
    "Requests to store and fetch files start to fail.",
@@ -1888,10 +1888,10 @@ export const LEVELS = {
    "The list given to the script contains site IDs instead of app IDs.",
    "The interface accepts them without complaint.",
    "The script runs in permanent delete mode, so deleted items cannot be undone with a normal restore.",
-   "Live customer sites disappear and about 400 customers have a full outage.",
+   "Live customer sites disappear. Atlassian's figures vary between updates, from roughly 400 to 775 customers affected.",
    "Some customer contact data is removed too, so reaching customers is harder.",
    "The team stops the script and starts a long manual restore from backups.",
-   "Sites are restored in stages over days."
+   "Sites are restored in stages, and some customers wait up to two weeks."
   ],
   "advanced": "Two weak designs combined. The API did not distinguish an app ID from a site ID, so a wrong list looked valid, and permanent delete sat beside the routine path. Typed or prefixed identifiers, a dry run that reports counts and types, and a second approver for destructive batches break that chain. A soft delete with a retention window turns a catastrophe into an undo. Restore at scale is its own capability and should be measured, because the restore time often decides the outage length. A partial fix adds a warning. A full fix removes the ability to cause this harm quickly and makes recovery routine.",
   "terms": [
