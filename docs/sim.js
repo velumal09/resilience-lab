@@ -27,6 +27,8 @@ export const DEFAULTS = {
   perConsumer: 30,       // messages per second per consumer
   maxConsumers: 20,
   noisyExtra: 700,       // extra rps from a noisy tenant
+  botExtra: 1500,        // extra rps of bot traffic
+  carrierRateLimit: 40,  // carrier calls per second before it answers 429
 };
 
 // Mitigations. All off by default. A scenario sets some of these as its fix.
@@ -37,6 +39,8 @@ export const CONTROLS = {
   loadShed: false, coalesce: false, pooler: false, dbIndex: false,
   keda: false, dlq: false, nodeLocalDns: false, keepAlive: false,
   canary: false, rollback: false, multiAz: false, tenantLimit: false,
+  probeFix: false, clientLimiter: false, diskFix: false, rebalance: false, waf: false,
+  certRenew: false, readYourWrites: false, failOpen: false, memFix: false,
 };
 
 export function createState(cfg = {}) {
@@ -75,6 +79,8 @@ export function step(s, ctl = {}) {
   s.lastCtl = k;
   const load = c.baseRps * k.spike;
 
+  if (f.certExpired && k.certRenew) f.certExpired = false;
+
   // ---- deploys: a bad version fails 40% of the requests it serves
   if (f.badDeploy) {
     s.deployTicks++;
@@ -90,7 +96,7 @@ export function step(s, ctl = {}) {
     if (s.replicas < target) s.replicas = k.prescale ? target : s.replicas + 1;
     else if (s.replicas > target && !k.prescale) s.replicas--;
   }
-  const eff = s.replicas * (k.multiAz ? 1.5 : 1);   // N+1 per zone means running with headroom
+  const eff = s.replicas * (k.multiAz ? 1.5 : 1) * (f.lbSkew && !k.rebalance ? 0.5 : 1);   // N+1 per zone means running with headroom
 
   // ---- database failover
   if (!s.dbUp && k.failover) {
@@ -109,6 +115,7 @@ export function step(s, ctl = {}) {
 
   // ---- noisy tenant: extra traffic from one customer
   arrivals += f.noisyTenant ? (k.tenantLimit ? 50 : c.noisyExtra) : 0;
+  arrivals += f.botFlood ? (k.waf ? 20 : c.botExtra) : 0;
 
   // ---- load shedding: serve what fits, reject the rest immediately
   const capacity = eff * c.cap;
@@ -117,7 +124,7 @@ export function step(s, ctl = {}) {
   const util = capacity > 0 ? arrivals / capacity : Infinity;
 
   // ---- latency (queueing curve) and timeouts
-  const slowDb = f.slowQuery && !k.dbIndex ? 600 : 0;
+  const slowDb = (f.slowQuery && !k.dbIndex ? 600 : 0) + (f.cacheSlow && !k.failOpen ? 700 : 0);
   const lat = capacity > 0 ? c.baseLatency / (1 - Math.min(util, 0.95)) + k.latencyMs + slowDb : c.timeout * 2;
   const p95Raw = lat * 2;
   const timeoutFail = p95Raw > c.timeout ? Math.min(1, (p95Raw - c.timeout) / c.timeout) : 0;
@@ -125,7 +132,7 @@ export function step(s, ctl = {}) {
   const overloadFail = arrivals > 0 ? over(arrivals, capacity) : 0;
 
   // ---- cache and database
-  const miss = 1 - s.cacheHit;
+  const miss = f.cacheSlow && k.failOpen ? 1 : 1 - s.cacheHit;
   const stampede = k.coalesce ? 1 : 1 + 2 * miss;           // duplicate fetches for the same key
   const dbLoad = arrivals * (c.readShare * miss * stampede + c.writeShare);
   const dbCap = c.dbCap * (f.slowQuery && !k.dbIndex ? 0.15 : 1);
@@ -148,7 +155,11 @@ export function step(s, ctl = {}) {
   const threadFail = k.bulkhead
     ? (1 - cs) * over(dLocal, workers * (1 - cs)) + cs * (carrierDown ? 0 : over(dCar, workers * cs))
     : over(dLocal + dCar, workers);
-  const carrierFail = carrierDown ? cs : 0;
+  const limited = f.carrier429 ? over(arrivals * cs * (k.clientLimiter ? 0.4 : 1), c.carrierRateLimit) : 0;
+  const carrierFail = carrierDown ? cs : cs * limited;
+  const diskFail = f.diskFull && !k.diskFix ? c.writeShare : 0;
+  const lagFail = f.replicaLag && !k.readYourWrites ? c.readShare * 0.3 : 0;
+  const certFail = f.certExpired ? 1 : 0;
 
   // ---- DNS and NAT
   const lookups = (f.dnsAmplify ? 6 : 1) / (k.nodeLocalDns ? 8 : 1);
@@ -159,6 +170,7 @@ export function step(s, ctl = {}) {
   const inner = capacity > 0
     ? 1 - (1 - dbFail) * (1 - overloadFail) * (1 - transient) * (1 - threadFail)
         * (1 - carrierFail) * (1 - deployFail) * (1 - dnsFail) * (1 - natFail)
+        * (1 - diskFail) * (1 - lagFail) * (1 - certFail)
     : 1;
   const shedAll = (shed + shedLoad) / Math.max(1, load);
   const userFail = clamp01(shedAll + (1 - shedAll) * inner);
@@ -170,6 +182,10 @@ export function step(s, ctl = {}) {
     if (s.breaker === "open" && s.breakerTicks <= 0) s.breakerTicks = 5;
   } else s.breaker = "closed";
   s.lastErr = inner;
+  // an aggressive liveness probe kills pods that answer slowly under load, which makes the rest slower
+  if (f.livenessKill && !k.probeFix && p95Raw > 500) s.replicas = Math.max(1, s.replicas - 1);
+  // a memory leak: pods are OOMKilled one by one
+  if (f.leak && !k.memFix && (s.t + 1) % 3 === 0) s.replicas = Math.max(0, s.replicas - 1);
 
   // ---- queue and consumers (async side, separate from API availability)
   const produce = c.msgRate * k.queueSpike;

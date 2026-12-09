@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SCENARIOS, CATEGORIES } from "../docs/scenarios.js";
-import { runScenario } from "../docs/sim.js";
+import { runScenario, CONTROLS } from "../docs/sim.js";
 
 const FIELDS = ["symptom", "why", "detect", "fixNow", "fixLong", "tradeoff", "talk"];
 const cmp = { "<": (a, b) => a < b, ">": (a, b) => a > b };
@@ -29,3 +29,10 @@ for (const sc of SCENARIOS.filter((s) => s.sim)) {
     assert.ok(cmp[go](fixed, gv), `${sc.id} fixed score ${fixed} should be ${go} ${gv}`);
   });
 }
+
+test("every fix is a known control", () => {
+  for (const sc of SCENARIOS.filter((x) => x.sim)) {
+    for (const k of Object.keys(sc.sim.fix)) assert.ok(k in CONTROLS, `${sc.id}: unknown control ${k}`);
+    assert.ok(sc.sim.breakLabel && sc.sim.fixLabel, `${sc.id}: missing labels`);
+  }
+});

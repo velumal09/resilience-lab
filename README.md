@@ -33,11 +33,11 @@ Same service (4 replicas at 70% load), a few seconds after the break:
 
 ## What is in it
 
-33 real failure scenarios with a detailed explanation of each: what you see, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs and a short interview answer. 16 of them are runnable. Break it, watch it, then turn on the fix. Read them all in [SCENARIOS.md](SCENARIOS.md).
+52 real failure scenarios with a detailed explanation of each: what you see, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs and a short interview answer. 25 of them are runnable. There are three ways to use them: read and replay them in the library, play the Fix-it quiz (an incident starts, you read the page, flip switches, take hints, and win points), or break things freely in the sandbox. Read them all in [SCENARIOS.md](SCENARIOS.md).
 
 | Area | Scenarios |
 |---|---|
-| Compute and scaling | HPA too slow for a burst, fixed fleet, overload collapse and load shedding, OOMKilled, CPU throttling, pods stuck Pending |
+| Compute and scaling | HPA too slow for a burst, fixed fleet, overload collapse and load shedding, OOMKilled and leaks, CPU throttling, pods stuck Pending, liveness probe spiral, CrashLoopBackOff, control plane overload |
 | Networking | DNS amplification (ndots), NAT port exhaustion, zone loss, 502s on deploy, TLS expiry |
 | Database | primary failure, connection exhaustion when autoscaling, slow query, replica lag, migration locks |
 | Cache | stampede, hard dependency and hot key |
@@ -45,7 +45,7 @@ Same service (4 replicas at 70% load), a few seconds after the break:
 | Queues and async | lag with KEDA vs CPU HPA, poison messages and DLQ, duplicates and idempotency, backpressure |
 | Isolation and blast radius | noisy tenant, shared control plane and cells |
 | Releases and change | bad deploy and canary, config pushes |
-| Operations | alert fatigue and burn-rate alerts, untested restores, secret rotation, error budget policy |
+| Operations | alert fatigue and burn-rate alerts, untested restores, secret rotation, error budget policy, disk full, log and cardinality floods, clock skew and cron, Terraform state, leaked secrets, postmortem follow-through, on-call burnout |
 
 The tests run every runnable scenario twice, broken and fixed, and check that the break hurts and the fix works. The story and the model cannot drift apart.
 

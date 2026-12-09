@@ -3,56 +3,86 @@
 <title>Resilience Lab</title>
 <style>
 :root{color-scheme:dark;--bg:#111;--card:#1b1c1f;--fg:#eee;--mut:#9a9a9a;--bd:#333;--ac:#6cb2ff;--ok:#4cd47c;--warn:#ffb340;--bad:#ff6b6b}
-*{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:900px;margin:0 auto;padding:16px}
-h1{margin:.2em 0}h2{margin:.2em 0 .4em}h3{margin:1em 0 .2em;font-size:1em;color:var(--ac);text-transform:uppercase;letter-spacing:.04em}
+*{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:920px;margin:0 auto;padding:16px}
+h1{margin:.2em 0}h2{margin:.2em 0 .4em}h3{margin:1em 0 .2em;font-size:.95em;color:var(--ac);text-transform:uppercase;letter-spacing:.04em}
 a{color:var(--ac)}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:12px 0}
 button{font:inherit;border:1px solid var(--bd);background:var(--bg);color:var(--fg);border-radius:999px;padding:4px 12px;cursor:pointer;margin:2px}
 button:hover{border-color:var(--ac)}button.bad{border-color:var(--bad);color:var(--bad)}button.good{border-color:var(--ok);color:var(--ok)}
-button.on{background:var(--ac);color:#000;border-color:var(--ac)}
-.tabs button{border-radius:8px 8px 0 0}
+button.on{background:var(--ac);color:#000;border-color:var(--ac)}button[disabled]{opacity:.5;cursor:default}
+.tabs button{border-radius:8px 8px 0 0;font-weight:600}
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
 .item{border:1px solid var(--bd);border-radius:10px;padding:8px 10px;cursor:pointer;background:var(--bg)}
 .item:hover,.item.sel{border-color:var(--ac)}.item small{color:var(--mut);display:block}
-.tag{font-size:.75em;border:1px solid var(--bd);border-radius:6px;padding:0 6px;color:var(--mut);margin-left:6px}
-.tag.run{color:var(--ok);border-color:var(--ok)}
-label.t{display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0}
+.tag{font-size:.75em;border:1px solid var(--bd);border-radius:6px;padding:0 6px;color:var(--mut);margin-left:6px}.tag.run{color:var(--ok);border-color:var(--ok)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}.stat b{display:block;font-size:1.25em}.stat span{color:var(--mut);font-size:.8em}
 canvas{width:100%;height:120px;display:block}.note{color:var(--mut);font-size:.9em}
-.say{border-left:3px solid var(--ok);padding-left:10px;color:var(--fg)}.sect p{margin:.2em 0}
+.say{border-left:3px solid var(--ok);padding-left:10px}.sect p{margin:.2em 0}
 .banner{padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--bd);margin:8px 0}
+.pager{border:2px solid var(--bad);border-radius:12px;padding:12px;background:#2a1717}
+.win{border:2px solid var(--ok);border-radius:12px;padding:12px;background:#142a1a}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border:1px solid var(--bd);border-radius:8px;padding:4px 10px;background:var(--bg);cursor:pointer;color:var(--fg);font:inherit;margin:0}
+.chip.on{background:var(--ac);color:#000;border-color:var(--ac)}.chip.locked{opacity:.7;cursor:default;border-style:dashed}
+.toast{min-height:1.6em;color:var(--warn);margin:6px 0}.how{background:var(--bg);border:1px dashed var(--bd);border-radius:8px;padding:8px 12px;margin:8px 0}
+.how ol{margin:.2em 0 .2em 1.2em;padding:0}
 </style></head><body>
 <h1>Resilience Lab</h1>
-<p>Real SRE failures, why they happen, and the fix for each. 30+ scenarios across scaling, networking, databases, caches, threads, queues, isolation and releases. Many are runnable: break it, watch it, then turn on the fix. The model is small on purpose, see <a href="sim.js">sim.js</a>. Running example: an e-commerce shipping API that calls carrier APIs.</p>
-<div class="tabs"><button id="tabLib" class="on">Scenario library</button><button id="tabPlay">Free play</button></div>
+<p>Real SRE failures, why they happen and how to fix them. Three ways to learn: read and replay the <b>Scenario library</b>, play the <b>Fix-it quiz</b> like you are on call, or poke things in the <b>Sandbox</b>. The model is small on purpose, see <a href="sim.js">sim.js</a>. Running example: an e-commerce shipping API that calls carrier APIs.</p>
+<div class="tabs"><button id="tabLib" class="on">Scenario library</button><button id="tabQuiz">Fix-it quiz</button><button id="tabPlay">Sandbox</button></div>
 
 <div id="lib">
   <div class="card"><div id="cats"></div><div class="list" id="list" style="margin-top:8px"></div></div>
   <div id="detail"></div>
 </div>
 
+<div id="quiz" hidden>
+  <div class="card">
+    <h2>Fix-it quiz: you are on call</h2>
+    <div class="how"><b>How to play</b><ol>
+      <li>Press <b>Start an incident</b>. Something breaks and the dashboard goes red.</li>
+      <li>Read the page. Watch the numbers. Work out what is wrong.</li>
+      <li>Flip the fix switches. They act on the live system, so you see the effect.</li>
+      <li>Stuck? Take a hint (it costs points). Fixed it? You win and see the full explanation.</li></ol></div>
+    <button class="good" id="qStart">Start an incident</button>
+    <span class="note" id="qStats"></span>
+  </div>
+  <div id="qBody" hidden>
+    <div class="pager" id="qPager"></div>
+    <div class="card" id="qSwitches"><b>Fix switches</b> <span class="note">(hover or tap one to see what it does)</span>
+      <div class="chips" id="qChips" style="margin-top:6px"></div>
+      <div class="note" id="ctlInfo" style="min-height:2.6em;margin-top:6px"></div>
+      <div class="toast" id="qToast"></div>
+      <button id="qH1">Hint 1: where to look (-10)</button><button id="qH2">Hint 2: what is happening (-15)</button><button id="qH3">Hint 3: name the fix (-25)</button>
+      <button class="bad" id="qGive">Give up and show the answer</button><button id="qNext">Next incident</button>
+      <div id="qHint" class="banner" hidden></div>
+    </div>
+    <div id="qWin" hidden></div>
+  </div>
+</div>
+
 <div id="play" hidden>
-  <div class="card"><b>Break things</b><br><span id="faults"></span><br>
-    <label class="t"><input type="range" id="spikeR" min="1" max="5" value="1"> traffic x<b id="spikeV">1</b></label>
-    <label class="t"><input type="range" id="qR" min="1" max="5" value="1"> message rate x<b id="qV">1</b></label>
-    <label class="t"><input type="range" id="latR" min="0" max="800" step="50" value="0"> extra latency <b id="latV">0</b> ms</label>
-    <button id="resetPlay">Reset</button></div>
-  <div class="card"><b>Fixes and safety features</b><br><span id="toggles"></span></div>
+  <div class="how"><b>Sandbox</b>: no goal, just play. 1. Break something. 2. Watch the dashboard. 3. Flip a fix and see what changes.</div>
+  <div class="card"><b>1. Break something</b><br><span id="faults"></span><br>
+    <label class="note"><input type="range" id="spikeR" min="1" max="5" value="1"> traffic x<b id="spikeV">1</b></label> &nbsp;
+    <label class="note"><input type="range" id="qR" min="1" max="5" value="1"> message rate x<b id="qV">1</b></label> &nbsp;
+    <label class="note"><input type="range" id="latR" min="0" max="800" step="50" value="0"> extra latency <b id="latV">0</b> ms</label>
+    <button id="resetPlay">Reset everything</button></div>
+  <div class="card"><b>2. Try a fix</b> <span class="note">(hover or tap one to see what it does)</span><div class="chips" id="toggles" style="margin-top:6px"></div><div class="note" id="ctlInfo2" style="min-height:2.6em;margin-top:6px"></div></div>
 </div>
 
 <div class="card" id="runner" hidden>
   <div id="rtitle"></div>
   <div class="stats">
-    <div class="stat"><b id="av"></b><span>availability</span></div>
+    <div class="stat"><b id="av"></b><span>requests succeeding</span></div>
     <div class="stat"><b id="p95"></b><span>p95 latency</span></div>
     <div class="stat"><b id="rep"></b><span>replicas</span></div>
-    <div class="stat"><b id="ut"></b><span>utilisation</span></div>
+    <div class="stat"><b id="ut"></b><span>fleet utilisation</span></div>
     <div class="stat"><b id="dbl"></b><span>DB queries/s</span></div>
     <div class="stat"><b id="ch"></b><span>cache hit</span></div>
     <div class="stat"><b id="thr"></b><span>thread pool use</span></div>
     <div class="stat"><b id="lag"></b><span>queue lag</span></div>
   </div>
   <canvas id="cv" width="800" height="120"></canvas>
-  <div class="note">Green: availability. Orange: p95 latency (to 1000 ms). Blue: queue lag (to 60 s).</div>
+  <div class="note">Green: requests succeeding. Orange: p95 latency (to 1000 ms). Blue: queue lag (to 60 s).</div>
   <div id="verdict" class="banner"></div>
 </div>
 
@@ -60,27 +90,73 @@ canvas{width:100%;height:120px;display:block}.note{color:var(--mut);font-size:.9
 import { createState, step, applyFault, run, CONTROLS } from "./sim.js";
 import { SCENARIOS, CATEGORIES } from "./scenarios.js";
 const $ = (id) => document.getElementById(id);
-const LABEL = { retries: "Retries", retryBudget: "Retry budget", retryJitter: "Retry jitter", breaker: "Circuit breaker", autoscale: "Autoscaling (HPA)", prescale: "Pre-scale", failover: "DB failover", timeouts: "Tight timeouts", bulkhead: "Bulkheads", loadShed: "Load shedding", coalesce: "Single flight cache", pooler: "DB pooler", dbIndex: "Index added", keda: "KEDA on lag", dlq: "Dead-letter queue", nodeLocalDns: "NodeLocal DNS", keepAlive: "Keep-alive", canary: "Canary rollout", rollback: "Rollback", multiAz: "3 zones + headroom", tenantLimit: "Tenant limits" };
-const FAULTS = { killReplica: "Kill a replica", killDb: "Kill DB primary", flushCache: "Flush the cache", azLoss: "Lose a zone", badDeploy: "Bad deploy", poison: "Poison message", carrierSlow: "Slow carrier", slowQuery: "Slow query", lowMaxConn: "Low DB connection limit", dnsAmplify: "DNS amplification", natTight: "Tight NAT", noisyTenant: "Noisy tenant" };
-let s, base = {}, fixCtl = {}, fixOn = false, mode = null, cur = null, timer = null, chosenCat = "All", extra = {};
+const cmp = { "<": (a, b) => a < b, ">": (a, b) => a > b };
+
+// key: [label, what it does, funny line when it is the wrong pick]
+const CTL = {
+  retries: ["Retries", "Clients retry failed calls.", "Retries? You just invited every client to hit refresh together."],
+  retryBudget: ["Retry budget", "Retries may add at most 10 percent extra load.", "A budget for retries is wise. Sadly nothing here is retrying."],
+  retryJitter: ["Retry jitter", "Retries wait a random time so they do not arrive in waves.", "Jitter is lovely. It is not the problem tonight."],
+  breaker: ["Circuit breaker", "Stops calling a failing dependency and fails fast.", "The breaker tripped and nothing improved. Breakers shed pain, they do not remove the cause."],
+  autoscale: ["Autoscaling (HPA)", "Adds replicas as load grows, one at a time.", "More pods! Throwing hardware at a problem. Sometimes it works. Not here."],
+  prescale: ["Pre-scale (higher minReplicas)", "Run at full size before the load arrives.", "Pre-scaling is pricey and this is not a capacity problem."],
+  failover: ["DB failover", "A standby database takes over in 5 seconds.", "Failover is for dead databases. This one is alive and just grumpy."],
+  timeouts: ["Tight timeouts", "Calls give up fast so threads are released.", "Tighter timeouts alone will not rescue this."],
+  bulkhead: ["Bulkheads", "Separate thread pools per dependency.", "Walls between pools are great when one dependency is slow. Is one?"],
+  loadShed: ["Load shedding", "Reject the excess fast to keep serving the rest.", "Shedding load is rude to users and this is not an overload."],
+  coalesce: ["Single flight cache", "One fetch per key, everyone else waits for it.", "Single flight only helps when many ask for the same missing key."],
+  pooler: ["DB connection pooler", "Many app connections share a few database connections.", "A pooler is smart. The database was not out of connections."],
+  dbIndex: ["Add the DB index", "Queries use an index instead of scanning the table.", "An index for a query that is not slow. Bold."],
+  keda: ["KEDA (scale on queue lag)", "Scales workers on queue backlog, not CPU.", "KEDA scales workers. This is not a queue problem."],
+  dlq: ["Dead-letter queue", "Messages that keep failing are set aside after 3 tries.", "A DLQ is a fine idea. No message is stuck here."],
+  nodeLocalDns: ["NodeLocal DNS cache", "Each node caches DNS answers.", "DNS caching is great. DNS was not the villain."],
+  keepAlive: ["Keep-alive / connection reuse", "Reuse connections instead of opening new ones.", "Reusing connections is good hygiene. It does not fix this."],
+  canary: ["Canary release", "New versions get 10 percent first and roll back on errors.", "Canary releases only matter if a bad release shipped."],
+  rollback: ["Roll back the release", "Go back to the previous version now.", "Rolling back? Nothing was deployed."],
+  multiAz: ["3 zones with headroom", "Spread over three zones and run with spare capacity.", "Multi-zone is wise. No zone failed here."],
+  tenantLimit: ["Per-tenant rate limits", "No single customer can use more than its share.", "Tenant limits help against one loud customer. Is there one?"],
+  probeFix: ["Fix the health probes", "Liveness is cheap, readiness is separate, add a startup probe.", "Probes are fine here. Leave them alone."],
+  clientLimiter: ["Client rate limiter + queue + cache", "Stay under the vendor's quota by smoothing and caching.", "Limiting our own calls only matters if the vendor is limiting us."],
+  diskFix: ["Free and grow the disk", "Clean up space and expand the volume.", "Disk space was fine. You cleaned a room that was not messy."],
+  rebalance: ["L7 balancing + max connection age", "Balance per request and recycle connections.", "Balancing is fine here. Load was spread evenly."],
+  waf: ["WAF and bot rate limits", "Block abusive traffic at the edge.", "The WAF blocked nothing useful. These are real customers."],
+  certRenew: ["Renew the certificate", "Issue a new TLS certificate and reload it.", "A fresh certificate, and still nothing. The old one was fine."],
+  readYourWrites: ["Read-your-writes routing", "Read from the primary right after a write.", "Routing reads to the primary changed nothing, there is no lag problem here."],
+  failOpen: ["Cache fail-open", "If the cache is slow, skip it and go to the source.", "Skipping a healthy cache just makes the database work harder."],
+  memFix: ["Fix the memory leak", "Find the leak and size memory properly.", "No memory leak here. Heap profiles all around, nothing found."],
+};
+const FAULTS = { killReplica: "Kill a replica", killDb: "Kill DB primary", flushCache: "Flush the cache", azLoss: "Lose a zone", badDeploy: "Bad deploy", poison: "Poison message", carrierSlow: "Slow carrier", carrier429: "Carrier 429s", slowQuery: "Slow query", lowMaxConn: "Low DB connection limit", dnsAmplify: "DNS amplification", natTight: "Tight NAT", noisyTenant: "Noisy tenant", botFlood: "Bot flood", lbSkew: "Unbalanced load", livenessKill: "Trigger-happy liveness probe", diskFull: "Disk full", certExpired: "Certificate expires", replicaLag: "Replica lag", cacheSlow: "Slow cache", leak: "Memory leak" };
+const ALT = { "no-autoscale": ["prescale"], "overload-collapse": ["autoscale", "prescale"], "hpa-too-slow": [], "db-failover": [] };
+const PAGER = ["📟 3:07 AM. The pager screams. The coffee machine is not ready.", "📟 Friday, 4:58 PM. Of course.", "📟 Your phone buzzes mid-dinner. Everyone at the table knows.", "📟 A VP just asked 'is it down?' in the channel.", "📟 The status page is green. The customers disagree.", "📟 You were just about to close the laptop."];
+const WIN = ["🎉 Green again. Nobody will ever know how close it was.", "🧯 Fire out. Postmortem tomorrow, pizza tonight.", "🏆 Pager silenced. Legend.", "😎 The error budget lives to fight another day.", "🚀 Fixed. Your manager updates the slide: 'resilient'."];
+const ST = (() => { try { return JSON.parse(localStorage.getItem("rl-stats") || "{}"); } catch { return {}; } })();
+const saveST = () => { try { localStorage.setItem("rl-stats", JSON.stringify(ST)); } catch {} };
+
+let s, base = {}, fixCtl = {}, fixOn = false, mode = "lib", timer = null, extra = {}, toggled = {};
+let cur = null, chosenCat = "All";
+let quiz = null;
 
 function stop() { clearInterval(timer); timer = null; }
-function start(cfg, baseCtl, faults, fixOnStart) {
-  stop(); s = createState(cfg || {}); base = { ...baseCtl }; fixOn = !!fixOnStart; $("runner").hidden = false;
+function ctl() {
+  if (mode === "quiz") return { ...base, ...toggled };
+  if (mode === "play") return { ...base, ...toggled, ...extra };
+  return { ...base, ...(fixOn ? fixCtl : {}) };
+}
+function start(cfg, baseCtl, faults) {
+  stop(); s = createState(cfg || {}); base = { ...baseCtl }; $("runner").hidden = false;
   run(s, { ...ctl(), spike: 1, queueSpike: 1 }, 3);
   for (const f of faults || []) applyFault(s, f);
   tick(); timer = setInterval(tick, 600);
 }
-function ctl() { return { ...base, ...(fixOn ? fixCtl : {}), ...(mode === "play" ? extra : {}) }; }
 function tick() {
   const r = step(s, ctl());
   $("av").textContent = r.availability.toFixed(1) + "%"; $("p95").textContent = r.p95 + " ms";
   $("rep").textContent = r.replicas; $("ut").textContent = isFinite(r.util) ? Math.round(r.util * 100) + "%" : "n/a";
   $("dbl").textContent = r.dbLoad; $("ch").textContent = Math.round(r.cacheHit * 100) + "%";
   $("thr").textContent = Math.round(r.threadUse * 100) + "%"; $("lag").textContent = r.lagSec >= 9999 ? "stuck" : r.lagSec.toFixed(0) + " s";
-  const good = r.availability >= 99 && r.lagSec < 5;
-  $("verdict").textContent = good ? "Healthy." : (cur && mode === "lib" ? (fixOn ? "Fix is on. Watch it recover." : "Degraded. Read the explanation, then turn on the fix.") : "Degraded.");
-  draw();
+  const healthy = r.availability >= 99 && r.lagSec < 5;
+  $("verdict").textContent = healthy ? "Healthy." : mode === "quiz" ? "Still degraded. Keep going." : mode === "lib" ? (fixOn ? "Fix is on. Watch it recover." : "Degraded. Read the explanation, then try the fix.") : "Degraded.";
+  draw(); if (mode === "quiz") quizCheck(r);
 }
 function draw() {
   const cv = $("cv"), g = cv.getContext("2d"), h = s.history.slice(-80), css = getComputedStyle(document.documentElement);
@@ -89,8 +165,20 @@ function draw() {
     h.forEach((r, i) => { const x = i / 79 * cv.width, y = cv.height - 6 - Math.min(1, f(r)) * (cv.height - 12); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
   line("--ok", (r) => r.availability / 100); line("--warn", (r) => r.p95 / 1000); line("--ac", (r) => r.lagSec / 60);
 }
+const boolControls = Object.keys(CONTROLS).filter((k) => typeof CONTROLS[k] === "boolean" && CTL[k]);
+function chips(into, infoId, onClick, locked = {}) {
+  into.innerHTML = "";
+  for (const k of boolControls) {
+    const b = document.createElement("button"); b.className = "chip" + (toggled[k] || locked[k] ? " on" : "") + (locked[k] ? " locked" : "");
+    b.textContent = CTL[k][0] + (locked[k] ? " (already on)" : ""); b.title = CTL[k][1];
+    const info = () => { $(infoId).textContent = CTL[k][0] + ": " + CTL[k][1]; };
+    b.onmouseenter = info; b.onfocus = info;
+    b.onclick = () => { info(); if (!locked[k]) onClick(k, b); };
+    into.appendChild(b);
+  }
+}
 
-// ---- library
+// ---------------- library
 function renderList() {
   const cats = $("cats"); cats.innerHTML = "";
   for (const c of ["All", ...CATEGORIES]) { const b = document.createElement("button"); b.textContent = c; if (c === chosenCat) b.className = "on"; b.onclick = () => { chosenCat = c; renderList(); }; cats.appendChild(b); }
@@ -101,37 +189,106 @@ function renderList() {
     d.onclick = () => select(sc); list.appendChild(d);
   }
 }
-function select(sc) {
-  cur = sc; mode = "lib"; stop(); renderList();
+function sectionsHtml(sc) {
   const sect = (h, t) => `<h3>${h}</h3><p>${t}</p>`;
+  return `${sect("What you see", sc.symptom)}${sect("Why it happens", sc.why)}${sect("How to confirm it", sc.detect)}${sect("Fix now", sc.fixNow)}${sect("Fix for good", sc.fixLong)}${sect("Trade-offs", sc.tradeoff)}<h3>Say it in an interview</h3><p class="say">${sc.talk}</p>`;
+}
+function select(sc) {
+  cur = sc; mode = "lib"; stop(); renderList(); toggled = {};
   $("detail").innerHTML = `<div class="card sect"><h2>${sc.title}</h2><div class="note">${sc.category}</div>
-    ${sc.sim ? `<div style="margin:8px 0"><button class="bad" id="bBreak">Break it</button><button class="good" id="bFixed">Break it with the fix on</button><button id="bFix">Toggle fix live</button><button id="bStop">Stop</button><div class="note">Break: ${sc.sim.breakLabel}. Fix: ${sc.sim.fixLabel}.</div></div>` : `<div class="note">This one is explained, not simulated.</div>`}
-    ${sect("What you see", sc.symptom)}${sect("Why it happens", sc.why)}${sect("How to confirm it", sc.detect)}
-    ${sect("Fix now", sc.fixNow)}${sect("Fix for good", sc.fixLong)}${sect("Trade-offs", sc.tradeoff)}
-    <h3>Say it in an interview</h3><p class="say">${sc.talk}</p></div>`;
+    ${sc.sim ? `<div class="how"><b>Try it here.</b> Pick one:<ul style="margin:.3em 0 .3em 1.2em;padding:0">
+      <li><b>Replay the failure</b>: runs the incident with no fix, so you see how it breaks.</li>
+      <li><b>Replay with the fix already on</b>: same incident, but protected from the start, so you see what the fix prevents.</li>
+      <li><b>Flip the fix on or off</b>: use while it runs, to see the recovery (or the damage) happen live.</li></ul>
+      <button class="bad" id="bBreak">▶ Replay the failure</button><button class="good" id="bFixed">▶ Replay with the fix already on</button><button id="bFix">⇄ Flip the fix on or off</button><button id="bStop">■ Stop</button>
+      <div class="note">Failure: ${sc.sim.breakLabel}. Fix: ${sc.sim.fixLabel}. Want to find the fix yourself? Try the <b>Fix-it quiz</b> tab.</div></div>` : `<div class="note">This one is explained, not simulated.</div>`}
+    ${sectionsHtml(sc)}</div>`;
   if (sc.sim) {
     fixCtl = sc.sim.fix;
-    $("bBreak").onclick = () => { $("rtitle").innerHTML = `<b>${sc.title}</b>`; start(sc.sim.cfg, sc.sim.ctl || {}, sc.sim.faults, false); };
-    $("bFixed").onclick = () => { $("rtitle").innerHTML = `<b>${sc.title}</b> (fix on from the start)`; start(sc.sim.cfg, sc.sim.ctl || {}, sc.sim.faults, true); };
+    $("bBreak").onclick = () => { fixOn = false; $("bFix").className = ""; $("rtitle").innerHTML = `<b>${sc.title}</b>: failure, no fix`; start(sc.sim.cfg, sc.sim.ctl || {}, sc.sim.faults); };
+    $("bFixed").onclick = () => { fixOn = true; $("bFix").className = "on"; $("rtitle").innerHTML = `<b>${sc.title}</b>: fix on from the start`; start(sc.sim.cfg, sc.sim.ctl || {}, sc.sim.faults); };
     $("bFix").onclick = () => { if (!s) return; fixOn = !fixOn; $("bFix").className = fixOn ? "on" : ""; };
     $("bStop").onclick = stop;
   } else $("runner").hidden = true;
   $("detail").scrollIntoView({ behavior: "smooth" });
 }
 
-// ---- free play
+// ---------------- quiz
+function renderStats() { $("qStats").textContent = ST.played ? ` Solved ${ST.solved || 0} of ${ST.played}. Best streak ${ST.best || 0}. Points ${ST.points || 0}.` : ""; }
+function newIncident() {
+  const pool = SCENARIOS.filter((x) => x.sim && x.id !== (quiz && quiz.sc.id));
+  const sc = pool[Math.floor(Math.random() * pool.length)];
+  quiz = { sc, score: 100, hints: 0, wrong: new Set(), solved: false, gaveUp: false, okTicks: 0 };
+  toggled = {}; mode = "quiz"; $("qBody").hidden = false; $("qWin").hidden = true; $("qHint").hidden = true; $("qToast").textContent = "";
+  $("qPager").innerHTML = `<b>${PAGER[Math.floor(Math.random() * PAGER.length)]}</b><p style="margin:.4em 0 0">${sc.symptom}</p><div class="note" id="qScore"></div>`;
+  $("rtitle").innerHTML = "<b>Live dashboard</b>";
+  fixCtl = sc.sim.fix; refreshChips(); renderScore();
+  for (const id of ["qH1", "qH2", "qH3"]) $(id).disabled = false;
+  start(sc.sim.cfg, sc.sim.ctl || {}, sc.sim.faults);
+  $("qBody").scrollIntoView({ behavior: "smooth" });
+}
+function accepted() { return [...Object.keys(quiz.sc.sim.fix), ...(ALT[quiz.sc.id] || [])]; }
+function refreshChips() {
+  const locked = {}; for (const [k, v] of Object.entries(quiz.sc.sim.ctl || {})) if (v === true) locked[k] = true;
+  chips($("qChips"), "ctlInfo", (k, b) => {
+    toggled[k] = !toggled[k]; b.classList.toggle("on", toggled[k]);
+    if (toggled[k] && !accepted().includes(k) && !quiz.solved) {
+      $("qToast").textContent = CTL[k][2] + " (Tap it again to switch it off. Wrong switches can make things worse.)";
+      if (!quiz.wrong.has(k)) { quiz.wrong.add(k); quiz.score = Math.max(10, quiz.score - 5); renderScore(); }
+    } else if (toggled[k] && accepted().includes(k) && !quiz.solved) $("qToast").textContent = "Good instinct. Give it a few seconds and watch the dashboard.";
+    else $("qToast").textContent = "";
+  }, locked);
+}
+function renderScore() { $("qScore").textContent = `Score if you win now: ${quiz.score}. Hints used: ${quiz.hints}. Wrong guesses: ${quiz.wrong.size}.`; }
+function quizCheck(r) {
+  if (!quiz || quiz.solved || quiz.gaveUp) return;
+  const sc = quiz.sc, good = sc.sim.good, key = sc.sim.metric === "lagSec" ? "lagSec" : "availability";
+  const last = s.history.slice(-3); if (last.length < 3) return;
+  const val = last.reduce((a, x) => a + x[key], 0) / 3;
+  const hasFix = accepted().some((k) => toggled[k]);
+  quiz.okTicks = cmp[good[0]](val, good[1]) && hasFix ? quiz.okTicks + 1 : 0;
+  if (quiz.okTicks >= 3) win();
+}
+function win() {
+  quiz.solved = true; ST.played = (ST.played || 0) + 1; ST.solved = (ST.solved || 0) + 1; ST.streak = (ST.streak || 0) + 1;
+  ST.best = Math.max(ST.best || 0, ST.streak); ST.points = (ST.points || 0) + quiz.score; saveST(); renderStats();
+  reveal(`<div class="win"><h2>${WIN[Math.floor(Math.random() * WIN.length)]}</h2><p><b>${quiz.sc.title}</b>. You scored ${quiz.score} points (${quiz.hints} hints, ${quiz.wrong.size} wrong guesses). Streak: ${ST.streak}.</p></div>`);
+}
+function reveal(head) {
+  $("qWin").hidden = false; $("qWin").innerHTML = head + `<div class="card sect"><div class="note">The fix: ${quiz.sc.sim.fixLabel}</div>${sectionsHtml(quiz.sc)}</div>`;
+  $("qWin").scrollIntoView({ behavior: "smooth" });
+}
+function hint(n) {
+  if (!quiz || quiz.solved) return;
+  const sc = quiz.sc, first = (t) => t.split(". ")[0] + ".";
+  const text = n === 1 ? `Clue: this is a <b>${sc.category.toLowerCase()}</b> problem. Where to look: ${first(sc.detect)}`
+    : n === 2 ? `What is going on: ${first(sc.why)} ${sc.why.split(". ")[1] ? sc.why.split(". ")[1] + "." : ""}`
+    : `The fix is: <b>${sc.sim.fixLabel}</b>. Flip the matching switch.`;
+  const cost = [0, 10, 15, 25][n]; quiz.hints++; quiz.score = Math.max(10, quiz.score - cost); renderScore();
+  $("qHint").hidden = false; $("qHint").innerHTML = text; $(`qH${n}`).disabled = true;
+}
+function giveUp() {
+  if (!quiz || quiz.solved || quiz.gaveUp) return; quiz.gaveUp = true; ST.played = (ST.played || 0) + 1; ST.streak = 0; saveST(); renderStats();
+  reveal(`<div class="pager"><h2>🏳️ You gave up. It happens to the best of us.</h2><p>The fix was: <b>${quiz.sc.sim.fixLabel}</b>. Flip it on above to watch the recovery.</p></div>`);
+}
+$("qStart").onclick = newIncident; $("qNext").onclick = newIncident;
+$("qH1").onclick = () => hint(1); $("qH2").onclick = () => hint(2); $("qH3").onclick = () => hint(3); $("qGive").onclick = giveUp;
+
+// ---------------- sandbox
 function buildPlay() {
   for (const [k, v] of Object.entries(FAULTS)) { const b = document.createElement("button"); b.className = "bad"; b.textContent = v; b.onclick = () => { if (mode !== "play") enterPlay(); applyFault(s, k); }; $("faults").appendChild(b); }
-  for (const k of Object.keys(CONTROLS).filter((x) => typeof CONTROLS[x] === "boolean")) {
-    const l = document.createElement("label"); l.className = "t"; l.innerHTML = `<input type="checkbox" data-k="${k}"> ${LABEL[k] || k}`;
-    l.firstChild.onchange = (e) => { extra[k] = e.target.checked; }; $("toggles").appendChild(l);
-  }
   const sync = () => { extra.spike = +$("spikeR").value; extra.queueSpike = +$("qR").value; extra.latencyMs = +$("latR").value; $("spikeV").textContent = extra.spike; $("qV").textContent = extra.queueSpike; $("latV").textContent = extra.latencyMs; };
   for (const id of ["spikeR", "qR", "latR"]) $(id).oninput = sync; sync();
-  $("resetPlay").onclick = () => { enterPlay(); };
+  $("resetPlay").onclick = enterPlay;
 }
-function enterPlay() { mode = "play"; fixCtl = {}; fixOn = false; $("rtitle").innerHTML = "<b>Free play</b>"; start({}, {}, [], false); }
-$("tabLib").onclick = () => { $("lib").hidden = false; $("play").hidden = true; $("tabLib").className = "on"; $("tabPlay").className = ""; stop(); $("runner").hidden = true; mode = "lib"; };
-$("tabPlay").onclick = () => { $("lib").hidden = true; $("play").hidden = false; $("tabPlay").className = "on"; $("tabLib").className = ""; enterPlay(); };
-buildPlay(); renderList();
+function enterPlay() { mode = "play"; toggled = {}; chips($("toggles"), "ctlInfo2", (k, b) => { toggled[k] = !toggled[k]; b.classList.toggle("on", toggled[k]); }); $("rtitle").innerHTML = "<b>Sandbox dashboard</b>"; start({}, {}, []); }
+function tab(which) {
+  stop(); $("runner").hidden = true;
+  for (const [id, t] of [["lib", "tabLib"], ["quiz", "tabQuiz"], ["play", "tabPlay"]]) { $(id).hidden = id !== which; $(t).className = id === which ? "on" : ""; }
+  mode = which === "play" ? "play" : which === "quiz" ? "quiz" : "lib";
+  if (which === "play") enterPlay();
+  if (which === "quiz") { quiz = null; $("qBody").hidden = true; renderStats(); }
+}
+$("tabLib").onclick = () => tab("lib"); $("tabQuiz").onclick = () => tab("quiz"); $("tabPlay").onclick = () => tab("play");
+buildPlay(); renderList(); renderStats();
 </script></body></html>

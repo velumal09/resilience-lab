@@ -11,9 +11,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 - [A traffic burst arrives faster than HPA can react](#hpa-too-slow) (runnable)
 - [A fixed fleet meets 3x traffic](#no-autoscale) (runnable)
 - [Overload collapse: everyone fails because no one is turned away](#overload-collapse) (runnable)
-- [Pods are OOMKilled and restart in a loop](#oom-killed)
+- [Pods are OOMKilled and restart in a loop](#oom-killed) (runnable)
 - [CPU throttling: latency spikes while CPU graphs look fine](#cpu-throttling)
 - [Scale-out is blocked: pods stay Pending](#pods-pending)
+- [An aggressive liveness probe kills pods that are only slow](#liveness-spiral) (runnable)
+- [CrashLoopBackOff and ImagePullBackOff during a rollout](#crashloop-imagepull)
+- [The Kubernetes control plane is overloaded](#control-plane-overload)
 
 **Networking**
 
@@ -21,26 +24,31 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 - [NAT and ephemeral port exhaustion on outbound calls](#nat-exhaustion) (runnable)
 - [An availability zone goes away](#az-loss) (runnable)
 - [502s during every deploy: bad health checks and no connection draining](#lb-draining)
-- [A TLS certificate expires](#tls-expiry)
+- [A TLS certificate expires](#tls-expiry) (runnable)
+- [Load is not balanced: one pod is on fire and the rest are idle](#lb-imbalance) (runnable)
+- [Random 504s from mismatched idle timeouts and body limits](#ingress-504)
+- [Regional failover is slow because of DNS caching](#region-failover-dns)
 
 **Database**
 
 - [The database primary dies](#db-failover) (runnable)
 - [Autoscaling the app exhausts database connections](#db-connections) (runnable)
 - [One slow query takes the database down](#slow-query) (runnable)
-- [Replica lag: users do not see what they just saved](#replica-lag)
+- [Replica lag: users do not see what they just saved](#replica-lag) (runnable)
 - [A schema migration locks a hot table](#migration-lock)
 
 **Cache**
 
 - [Cache stampede after a flush or restart](#cache-stampede) (runnable)
-- [The cache is a hard dependency, and it has a hot key](#cache-hard-dependency)
+- [The cache is a hard dependency, and it has a hot key](#cache-hard-dependency) (runnable)
 
 **Threads and dependencies**
 
 - [One slow carrier takes down every carrier](#thread-exhaustion) (runnable)
 - [A retry storm turns a blip into an outage](#retry-storm) (runnable)
 - [Timeouts do not line up, so work is done for nobody](#timeout-budget)
+- [The carrier rate limits you with 429s](#third-party-429) (runnable)
+- [Garbage collection pauses look like network problems](#gc-pauses)
 
 **Queues and async**
 
@@ -48,16 +56,21 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 - [A poison message blocks a consumer forever](#poison-message) (runnable)
 - [At-least-once delivery creates duplicates](#duplicate-delivery)
 - [No backpressure: the queue fills the disk or the memory](#no-backpressure)
+- [A consumer rebalance storm stops processing](#consumer-rebalance)
 
 **Isolation and blast radius**
 
 - [A noisy tenant slows everyone down](#noisy-tenant) (runnable)
 - [Everything shares one control plane, so one mistake hits all of it](#blast-radius)
+- [A bot or DDoS flood drowns real customers](#bot-flood) (runnable)
+- [An over-broad IAM role turns a small bug into a big incident](#iam-overpermission)
 
 **Releases and change**
 
 - [A bad release goes to everyone at once](#bad-deploy) (runnable)
 - [A config or feature-flag change is a deploy without the safeguards](#config-push)
+- [A Terraform apply deletes something important, or the state lock is stuck](#terraform-state)
+- [A new WAF rule blocks legitimate customers](#waf-false-positive)
 
 **Operations**
 
@@ -65,6 +78,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 - [Backups exist but the restore has never been tested](#untested-restore)
 - [A secret rotation breaks production](#secret-rotation)
 - [The error budget is gone and nobody acts on it](#slo-policy)
+- [A disk fills up and writes start failing](#disk-full) (runnable)
+- [A log flood or cardinality explosion breaks observability](#observability-cost)
+- [A secret is committed to a repository](#secrets-in-git)
+- [Clock skew and everyone's cron at :00](#clock-skew-cron)
+- [The same incident happens again because actions never finish](#postmortem-no-actions)
+- [On-call burnout and a single point of knowledge](#oncall-burnout)
 
 
 ---
@@ -131,6 +150,8 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="oom-killed"></a>
 ### Pods are OOMKilled and restart in a loop
 
+*Runnable.* Break: A memory leak kills a pod every few seconds. Fix: Find the leak and right-size memory (autoscaling only hides it).
+
 **What you see.** Pods restart every few minutes with exit code 137. Capacity drops, latency rises, and the restarts cluster at busy times. Sometimes the node itself starts evicting pods.
 
 **Why it happens.** The memory limit is a hard cap enforced by the kernel cgroup. A leak, a big request payload, an unbounded in-memory cache, or a JVM or Node heap bigger than the container limit pushes the process over. The kernel kills it. When all pods leak at the same rate they die at about the same time, which removes capacity exactly when load is high. Requests set lower than limits can also let nodes overcommit and evict pods under node memory pressure.
@@ -178,6 +199,59 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 **Trade-offs.** Headroom costs money. Spot capacity is cheap but can be reclaimed. Mix on-demand for the baseline and spot for burst.
 
 > **Say it in an interview.** Autoscaling is only as good as the room under it. I check quotas, IPs, instance diversity and priorities, and I test scale-to-max before I need it.
+
+<a id="liveness-spiral"></a>
+### An aggressive liveness probe kills pods that are only slow
+
+*Runnable.* Break: Traffic rises 10 percent and slow pods get killed by the probe. Fix: Separate liveness from readiness and add a startup probe.
+
+**What you see.** Traffic goes up slightly. A pod answers slowly, gets restarted, and the remaining pods take more load and also get restarted. Within a minute the whole deployment is flapping.
+
+**Why it happens.** A liveness probe means 'kill me if I am stuck'. Teams often point it at an endpoint that calls the database or has a 1 second timeout. Under load that endpoint is slow, so Kubernetes restarts healthy but busy pods. Restarting removes capacity, which raises the load on the others, which makes them slower. It is a death spiral caused by the safety net.
+
+**How to confirm it.** Restart counts rising on many pods at once. Events show 'Liveness probe failed' with timeouts, not connection refused. The restarts line up with load peaks. Pods restart while CPU is not at the limit.
+
+**Fix now.** Loosen or remove the liveness probe (kubectl patch). Scale out by hand to stop the spiral.
+
+**Fix for good.** Liveness only checks that the process is alive, with a cheap local endpoint and generous thresholds. Readiness decides if traffic should go to the pod. Use a startup probe for slow starts. Never check shared dependencies in liveness. Alert on restart rate. Test probes under load.
+
+**Trade-offs.** A lenient liveness probe takes longer to catch a real deadlock. Cover that with a watchdog in the app or a longer timeout, not with a trigger-happy probe.
+
+> **Say it in an interview.** Liveness is for deadlocks, readiness is for traffic. If liveness depends on a dependency or a tight timeout, the safety net becomes the outage.
+
+<a id="crashloop-imagepull"></a>
+### CrashLoopBackOff and ImagePullBackOff during a rollout
+
+**What you see.** New pods never become Ready. kubectl shows CrashLoopBackOff or ImagePullBackOff. The rollout stalls, which is good, but capacity stays at the old level and someone has to unblock it.
+
+**Why it happens.** CrashLoopBackOff means the container starts and exits repeatedly, often because of a bad config, a missing secret, a failed migration or a bug. Kubernetes waits longer between each restart (up to 5 minutes). ImagePullBackOff means the image cannot be fetched: a wrong tag, missing registry credentials, a registry outage, or a pull rate limit when many nodes pull at the same time.
+
+**How to confirm it.** kubectl describe pod for events and exit codes. kubectl logs --previous for the last crash. Registry error messages (denied, not found, 429). Rollout status stuck below the desired count.
+
+**Fix now.** Roll back the deployment (kubectl rollout undo). Fix the secret, tag or credentials. Check that the rollout strategy kept the old pods running.
+
+**Fix for good.** Use maxUnavailable 0 so a bad version never removes good pods. Add startup and readiness probes. Use a pull-through cache or a registry mirror to avoid rate limits and outages. Pin images by digest. Validate config in CI. Alert on a rollout that does not finish in N minutes.
+
+**Trade-offs.** A pull-through cache is one more thing to run. Digests make manual debugging harder to read.
+
+> **Say it in an interview.** A stalled rollout is the safety net working. I make sure old pods stay up, roll back fast, and remove the registry as a single point of failure.
+
+<a id="control-plane-overload"></a>
+### The Kubernetes control plane is overloaded
+
+**What you see.** kubectl is slow or times out. Deployments and autoscaling react late. Existing pods keep serving, but nothing new can be scheduled or changed.
+
+**Why it happens.** The API server and etcd have limits. A controller in a hot loop, thousands of Jobs or ConfigMaps, a monitoring agent listing everything every few seconds, or a bad operator can saturate them. Large objects and too many watches make it worse. Managed control planes scale, but they still have quotas.
+
+**How to confirm it.** API server request latency and rate by client (user agent). etcd database size and request latency. Object counts per resource type. Throttled requests (429) from the API server.
+
+**Fix now.** Find the noisy client and stop it. Delete leaked objects (completed Jobs, old ReplicaSets). Increase API priority and fairness limits only if necessary.
+
+**Fix for good.** Set ttlSecondsAfterFinished on Jobs. Limit revision history. Keep objects small. Use watches and informers, not polling. Rate limit controllers. Monitor object counts and API latency as SLIs. Split clusters when one gets too big.
+
+**Trade-offs.** More, smaller clusters mean more to operate. One huge cluster has a bigger blast radius.
+
+> **Say it in an interview.** The data plane can keep running while the control plane is sick, but you cannot scale or fix. I watch API latency and object counts, and I clean up Jobs and revisions.
 
 ---
 
@@ -260,6 +334,8 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="tls-expiry"></a>
 ### A TLS certificate expires
 
+*Runnable.* Break: The certificate expires at midnight. Fix: Renew the certificate and reload it everywhere.
+
 **What you see.** At exactly midnight UTC, calls to one service start failing with certificate errors. It affects every client at once. Nothing was deployed.
 
 **Why it happens.** Certificates have a fixed end date. Manual renewal depends on a person or a calendar reminder. Automated renewal can quietly break (a DNS challenge token expired, the ACME rate limit, a changed ingress, a secret not reloaded by the pod). Internal mTLS certificates, intermediate CAs and client certificates expire too and are easier to forget. A renewed certificate does not help if the process never reloads it.
@@ -273,6 +349,59 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 **Trade-offs.** Short lifetimes increase dependency on the issuer being up. Keep a manual break-glass path and monitor issuance.
 
 > **Say it in an interview.** Expiry is a boring outage that happens to good teams. I inventory every certificate, automate renewal, alert on days left and test reload behaviour.
+
+<a id="lb-imbalance"></a>
+### Load is not balanced: one pod is on fire and the rest are idle
+
+*Runnable.* Break: Long-lived connections pin most traffic to a few pods. Fix: L7 balancing and a maximum connection age.
+
+**What you see.** Average CPU is 40 percent, yet some pods are at 100 percent and time out. After a scale-out the new pods get almost no traffic.
+
+**Why it happens.** Layer 4 load balancers and kube-proxy balance connections, not requests. gRPC and HTTP/2 keep one connection open and send everything over it, so a client sticks to a single pod. New pods get traffic only when new connections open. Uneven client counts and long-lived connections skew the load, and averages hide it.
+
+**How to confirm it.** Per-pod request rate and CPU (look at the spread, not the average). Connection counts per pod. New pods stay idle after scale-out.
+
+**Fix now.** Restart clients or the hot pods to rebalance. Lower the connection max age.
+
+**Fix for good.** Use request-level (layer 7) balancing: a service mesh, Envoy, or client-side balancing for gRPC. Set maxConnectionAge with a grace period so connections recycle. Use least-request balancing. Watch the per-pod spread as a metric.
+
+**Trade-offs.** Layer 7 proxies add a hop and latency. Short connection ages add handshake cost.
+
+> **Say it in an interview.** Averages lie about balance. gRPC pins to one pod, so I balance at layer 7, recycle connections, and watch the spread across pods.
+
+<a id="ingress-504"></a>
+### Random 504s from mismatched idle timeouts and body limits
+
+**What you see.** A small percentage of requests fail with 502 or 504, even at low load. Retrying works. Large uploads or slow reports fail every time.
+
+**Why it happens.** Every hop in the path has an idle timeout and a request size limit: CDN, load balancer, ingress, service mesh, app server. If the load balancer keeps idle connections for 60 seconds but the app closes them after 5, the balancer sometimes sends a request on a connection that was just closed. A long report that takes 90 seconds hits a 60 second limit and is cut off.
+
+**How to confirm it.** Compare timeouts at each layer. Look at the error source in access logs (which hop returned the 504). Failures with a fixed duration (exactly 60 seconds).
+
+**Fix now.** Raise the shorter timeout. Reduce the app keep-alive mismatch by making the app timeout larger than the load balancer idle timeout.
+
+**Fix for good.** A written timeout table per hop: each hop closer to the user is larger on idle, and each deadline farther from the user is smaller. Move long work to async jobs with polling or webhooks. Raise body size limits intentionally. Use retries only for idempotent requests.
+
+**Trade-offs.** Long timeouts hold resources. Async APIs need clients that can poll.
+
+> **Say it in an interview.** Random 504s are almost always a timeout mismatch. I write down every hop's timeout, make the app idle timeout longer than the balancer's, and move long work to async.
+
+<a id="region-failover-dns"></a>
+### Regional failover is slow because of DNS caching
+
+**What you see.** A region fails. The runbook says to switch DNS. Ten minutes later some clients still go to the dead region and some resolvers are stuck for an hour.
+
+**Why it happens.** DNS answers are cached by resolvers and clients for the TTL, and some ignore low TTLs. Applications and JVMs may cache indefinitely. Health-checked DNS needs several failed checks and then propagation. Failover that depends on a human decision also adds minutes. Data replication lag decides how much data the other region has.
+
+**How to confirm it.** Traffic split by region during the failover. Requests still arriving at the failed region. Replication lag at the time of failure.
+
+**Fix now.** Switch traffic with the fastest available control: global load balancer or anycast weights, not only DNS records. Accept some data loss only if the business decided so in advance.
+
+**Fix for good.** Use anycast or a global accelerator that fails over in seconds. Keep DNS TTL at 60 seconds or less and check client caching behaviour. Automate health-based failover with a clear criterion. Rehearse region evacuation with real traffic. State RPO and RTO per service. Decide active-active versus active-passive for the data layer.
+
+**Trade-offs.** Active-active needs conflict handling and costs about double. Active-passive is simpler and has a longer RTO and a warm-up risk.
+
+> **Say it in an interview.** I state RTO and RPO, use fast failover mechanisms above DNS, rehearse the evacuation, and keep the passive region warm and tested.
 
 ---
 
@@ -338,6 +467,8 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="replica-lag"></a>
 ### Replica lag: users do not see what they just saved
 
+*Runnable.* Break: Read replicas fall behind the primary. Fix: Read-your-writes routing (read from the primary right after a write).
+
 **What you see.** A merchant creates a shipment and the next page says it does not exist. Refreshing a few seconds later shows it. Reports show old data.
 
 **Why it happens.** Asynchronous replicas apply the primary's changes after a delay. Under heavy writes, long transactions, big batch updates or an undersized replica the lag grows from milliseconds to minutes. Reading from a replica right after a write breaks read-your-writes consistency. Lag also makes failover lossy because the replica to promote is behind.
@@ -394,6 +525,8 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="cache-hard-dependency"></a>
 ### The cache is a hard dependency, and it has a hot key
+
+*Runnable.* Break: The cache gets slow (700 ms per call). Fix: Fail open with a short timeout and protect the database with single flight.
 
 **What you see.** A Redis node is slow or down and the whole API fails, even though the data is still safe in the database. Or one key (a popular rate table) pins one shard at 100 percent CPU while others are idle.
 
@@ -467,6 +600,42 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 **Trade-offs.** Tight timeouts will cut off some slow successes. Choose them from latency percentiles, for example just above p99.
 
 > **Say it in an interview.** Timeouts form a chain, and each link must be shorter than the one before it. I propagate deadlines and make work cancellable so the system never does work no one is waiting for.
+
+<a id="third-party-429"></a>
+### The carrier rate limits you with 429s
+
+*Runnable.* Break: The carrier allows 40 calls per second and you send more. Fix: Client-side rate limiter, a queue and a rate cache.
+
+**What you see.** Some label and rate calls fail with 429 Too Many Requests at busy times. The carrier is up. Errors rise with traffic and fall when it is quiet.
+
+**Why it happens.** Third parties set quotas per account, per second and per day. Your traffic grew, or a retry storm or a batch job pushed you over the limit. The server answers 429 and often asks you to slow down. If clients retry immediately, the 429s multiply.
+
+**How to confirm it.** 429 count by destination and by endpoint. The Retry-After header. Calls per second to that vendor compared to the contract. Errors that match your busiest hours.
+
+**Fix now.** Reduce call rate: pause batch jobs, lower concurrency, honour Retry-After. Ask the vendor for a temporary higher limit.
+
+**Fix for good.** Client-side rate limiter (token bucket) set a little under the vendor limit. Queue non-urgent calls and process them at a steady rate. Cache results that are safe to cache (rates for the same parcel). Collapse duplicate calls. Backoff with jitter on 429. Track quota usage as a metric and alert at 80 percent. Negotiate quotas and have a second route or provider for critical paths.
+
+**Trade-offs.** Queues add delay and limiters reject work, so decide which calls are interactive and which can wait.
+
+> **Say it in an interview.** Quotas are a dependency's capacity limit. I limit and smooth on my side, cache what I can, honour Retry-After, and watch quota usage before the vendor shows me.
+
+<a id="gc-pauses"></a>
+### Garbage collection pauses look like network problems
+
+**What you see.** Every few minutes p99 latency jumps for a second or two. Health checks flap. Load balancer logs show timeouts, and the network team says the network is fine.
+
+**Why it happens.** A stop-the-world GC pause freezes all request threads. With a large heap and a lot of allocation, pauses grow. During a pause the process does not answer health checks, so it can be removed from the pool and then come back. Memory pressure and small CPU limits make collection slower.
+
+**How to confirm it.** GC logs and pause times. Latency spikes that line up with GC events. Heap usage sawtooth. Allocation rate.
+
+**Fix now.** Increase heap and CPU. Restart the worst pods in a staggered way.
+
+**Fix for good.** Pick a low-pause collector (G1 or ZGC for JVM) and tune the heap to the container limit. Reduce allocation (reuse buffers, avoid big temporary objects). Right-size CPU so GC threads can run. Make health checks tolerant of short pauses. Watch GC pause time as an SLI.
+
+**Trade-offs.** Low-pause collectors use more CPU and memory. Smaller heaps collect faster and need more pods.
+
+> **Say it in an interview.** When latency spikes are periodic and the network is clean, I look at GC. Pause time is a metric, and I size heap and CPU together.
 
 ---
 
@@ -544,6 +713,23 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 > **Say it in an interview.** A queue is a buffer, not a bottomless pit. I bound it, set message TTLs, separate priorities and make sure producers feel backpressure.
 
+<a id="consumer-rebalance"></a>
+### A consumer rebalance storm stops processing
+
+**What you see.** A Kafka consumer group keeps rebalancing. Throughput drops to near zero. Lag grows even though all consumers are running.
+
+**Why it happens.** When members join or leave a group, partitions are reassigned and processing pauses. A consumer that takes too long between polls is kicked out, which causes a rebalance, which makes others slow to resume, which causes more kicks. Rolling deploys and autoscaling can trigger repeated rebalances. Too many consumers for the partition count do nothing.
+
+**How to confirm it.** Rebalance count and duration. Consumer logs showing 'member left' and 'max.poll.interval exceeded'. Lag climbing across all partitions at once.
+
+**Fix now.** Stop scaling or deploying. Raise max.poll.interval.ms or reduce max.poll.records so a batch finishes in time.
+
+**Fix for good.** Use cooperative incremental rebalancing and static group membership so a restart does not move partitions. Keep processing per poll short, or hand work to a worker pool. Size consumers to the partition count. Scale slowly with a long cooldown. Alert on rebalance rate.
+
+**Trade-offs.** Static membership delays failure detection. Cooperative rebalancing needs recent clients.
+
+> **Say it in an interview.** Rebalances are stop-the-world for the group. I use cooperative rebalancing and static membership, keep poll work short, and scale with a cooldown.
+
 ---
 
 ## Isolation and blast radius
@@ -584,6 +770,42 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 > **Say it in an interview.** I ask what is shared. I reduce blast radius with cells, staggered rollouts, a data plane that works without the control plane, and separate accounts.
 
+<a id="bot-flood"></a>
+### A bot or DDoS flood drowns real customers
+
+*Runnable.* Break: 1500 extra requests per second of bot traffic. Fix: WAF rate-based rules and bot blocking at the edge.
+
+**What you see.** Traffic quadruples with no business reason. Most requests hit one or two endpoints, often login or search, from a few ASNs or user agents. Real customers time out.
+
+**Why it happens.** Credential stuffing, scraping and volumetric attacks look like a traffic spike but are not worth serving. Scaling out to meet them is expensive and can push the load onto the database. The right place to stop them is as far from the origin as possible.
+
+**How to confirm it.** Requests per IP, ASN, user agent and path. A high share of failed logins. Traffic from one country or cloud provider. A flat pattern around the clock.
+
+**Fix now.** Turn on rate-based WAF rules and block or challenge the offending IPs and ASNs. Enable the CDN's attack mode. Do not scale out blindly.
+
+**Fix for good.** CDN and WAF in front of everything, with rate limits per IP and per account on sensitive paths. Bot management and CAPTCHA for login. Credential stuffing detection. Cache aggressively at the edge. Separate cheap and expensive endpoints. Practise an attack runbook.
+
+**Trade-offs.** Aggressive rules block real users (false positives), so start in count mode, watch, and then enforce.
+
+> **Say it in an interview.** Bad traffic should be stopped at the edge, not scaled for. Rate limits, WAF rules, bot controls and a rehearsed runbook, with count mode first to avoid false positives.
+
+<a id="iam-overpermission"></a>
+### An over-broad IAM role turns a small bug into a big incident
+
+**What you see.** A script meant to clean up test buckets deletes production data. Or a compromised pod uses its node role to read every secret in the account.
+
+**Why it happens.** Convenience grants (admin, wildcard actions and resources) are easy and permanent. Pods that share a node role inherit its permissions. Automation with write access to everything has an unlimited blast radius when it has a bug or a stolen token.
+
+**How to confirm it.** IAM Access Analyzer and unused-permission reports. Roles with Action star or Resource star. CloudTrail for unusual API calls by automation roles.
+
+**Fix now.** Attach a deny policy or remove the permission. Rotate credentials. Restore from versioned backups.
+
+**Fix for good.** Least privilege per workload with IRSA or workload identity. Separate accounts for prod and non-prod. Permission boundaries and service control policies. Deletion protection and versioning on data. Review automation roles quarterly. Require a human approval for destructive actions in prod.
+
+**Trade-offs.** Tight permissions slow development and cause access errors. Use generated policies from real usage to keep the friction low.
+
+> **Say it in an interview.** I limit the blast radius with per-workload roles, separate accounts, guardrails like SCPs and protected data, so mistakes and compromises stay small.
+
 ---
 
 ## Releases and change
@@ -623,6 +845,40 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 **Trade-offs.** Slower config changes hurt incident response. Keep a fast path with an audit trail and a second approver for high-risk keys.
 
 > **Say it in an interview.** Config is production code. It needs validation, staged rollout, last-known-good fallback and an audit trail.
+
+<a id="terraform-state"></a>
+### A Terraform apply deletes something important, or the state lock is stuck
+
+**What you see.** A plan shows a database being replaced, or an apply fails halfway and the state is locked. Someone ran terraform from a laptop.
+
+**Why it happens.** Infrastructure as code makes a change in one place apply to everything that depends on it. A renamed resource looks like destroy and create. A changed immutable attribute forces replacement. Two people applying at once, or a crashed run, leave a lock. Drift from manual changes makes plans surprising. Remote state without locking invites corruption.
+
+**How to confirm it.** Read the plan for 'must be replaced' and 'will be destroyed'. Compare state to reality (drift detection). Check who holds the lock.
+
+**Fix now.** Stop. Do not force-unlock until you know the run is dead. Restore from state versioning or backups if a resource was destroyed.
+
+**Fix for good.** All applies go through CI with a reviewed plan and no laptop applies. Remote state with locking and versioning. prevent_destroy and deletion protection on data stores. Policy checks (OPA or Sentinel) on plans. Small states split by blast radius. A plan-risk summary in the pull request. Regular drift detection.
+
+**Trade-offs.** Strict pipelines slow urgent fixes. Keep a break-glass role with an audit trail.
+
+> **Say it in an interview.** Infrastructure changes need the same discipline as code: reviewed plans, CI-only applies, deletion protection on stateful resources and state split by blast radius.
+
+<a id="waf-false-positive"></a>
+### A new WAF rule blocks legitimate customers
+
+**What you see.** After a security rule change, a set of merchants gets 403 errors. Support tickets arrive while dashboards show healthy services.
+
+**Why it happens.** WAF rules match patterns, and real traffic can look like an attack (a JSON body with SQL words, an unusual user agent from an integration, a shared egress IP with a high rate). Security changes often skip the staged rollout that code gets, and the 403s are produced at the edge so application metrics do not see them.
+
+**How to confirm it.** Edge metrics: blocked requests by rule and by customer. A jump in 403 after a rule change. Support tickets with the same pattern.
+
+**Fix now.** Switch the rule to count mode or disable it. Add an exception for the affected traffic. Tell support.
+
+**Fix for good.** Deploy new rules in count mode first, review the matches for a few days, and then enforce. Alert on 403 rate at the edge, by rule. Keep a fast rollback. Include edge errors in the SLI.
+
+**Trade-offs.** Count mode delays protection. Use a short count period for urgent threats and a longer one for broad rules.
+
+> **Say it in an interview.** Security controls are changes too. Count mode first, staged enforcement, edge-level SLIs and a fast rollback.
 
 ---
 
@@ -695,3 +951,107 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 **Trade-offs.** A freeze slows features. That is the intended trade, and it only works when leadership backs it.
 
 > **Say it in an interview.** An SLO is a contract between product and engineering. The policy says what we do when the budget runs out. I make it explicit, agreed in advance, and visible every week.
+
+<a id="disk-full"></a>
+### A disk fills up and writes start failing
+
+*Runnable.* Break: The database volume reaches 100 percent. Fix: Free and grow the volume, then fix the cause (retention and rotation).
+
+**What you see.** Reads work, writes fail with 'no space left on device'. A database or log volume is at 100 percent. Sometimes the node goes NotReady or the database crashes and refuses to start.
+
+**Why it happens.** Disks fill slowly and then all at once. The usual causes are logs without rotation, a table that grew faster than planned, WAL or binlog files kept because a replica or consumer is stuck, core dumps, and temp files from big queries. Databases stop accepting writes to protect data.
+
+**How to confirm it.** Volume usage and the growth rate (predict time to full). Largest directories (du) and tables. Replication slots holding WAL. Log volume per service.
+
+**Fix now.** Free space: rotate or delete old logs, drop the stuck replication slot, expand the volume online if the platform allows.
+
+**Fix for good.** Alert on predicted time to full (for example under 24 hours) not only on percent. Log rotation and retention. Storage autoscaling where available. Table partitioning and archiving. Quotas for ephemeral storage on pods. Keep headroom of 20 percent or more.
+
+**Trade-offs.** Autoscaling storage can hide runaway growth and cost, so alert on growth rate as well.
+
+> **Say it in an interview.** Alert on time to full, not percent used. Rotate logs, retain with intent, and watch for things that hold space like stuck replication slots.
+
+<a id="observability-cost"></a>
+### A log flood or cardinality explosion breaks observability
+
+**What you see.** The monitoring bill doubles overnight. Dashboards time out. Sometimes the metrics backend runs out of memory exactly during an incident.
+
+**Why it happens.** Each unique combination of label values creates a time series. A label with user IDs, request IDs or full URLs creates millions of series. Debug logging left on, or an error loop, can emit gigabytes per hour. The system you need during an incident is the first to degrade.
+
+**How to confirm it.** Active series count by metric and by label. Log volume by service. Ingestion and cost dashboards. The top ten metrics by cardinality.
+
+**Fix now.** Drop or sample the offending metric or log source. Lower the log level. Add an exclusion filter.
+
+**Fix for good.** Rules for labels: bounded values only. Cardinality limits and alerts per team. Sampling for traces and debug logs. Tiered retention (hot, warm, archive). Cost visibility by service. Keep a small, separate, always-on path for critical alerts that does not depend on the big pipeline.
+
+**Trade-offs.** Sampling loses rare events. Keep errors and slow traces at 100 percent and sample the happy path.
+
+> **Say it in an interview.** Observability is a production system with a budget. I limit cardinality, sample the happy path, keep errors at full fidelity and protect the critical alert path.
+
+<a id="secrets-in-git"></a>
+### A secret is committed to a repository
+
+**What you see.** A scanner or a stranger tells you a cloud key or API token is in a public or widely shared repo. Unusual API calls or cloud spend appear within minutes.
+
+**Why it happens.** Keys in code, env files, CI logs and container images get copied everywhere. Bots scan public commits within seconds. Removing the commit does not remove it from history, forks and caches. A long-lived key with broad permissions turns a small mistake into a breach.
+
+**How to confirm it.** Secret scanning in CI and on the platform. Cloud audit logs for the key's use from unknown IPs. Billing anomalies.
+
+**Fix now.** Revoke and rotate the key first. Then look at what it did. Remove it from history afterwards if useful, but treat it as public forever.
+
+**Fix for good.** Pre-commit and CI secret scanning (gitleaks). Short-lived credentials with OIDC and workload identity instead of static keys. Least privilege roles. A secrets manager with references, not copies. Alerts on anomalous key use. Practise the rotation runbook.
+
+**Trade-offs.** Short-lived credentials need identity plumbing. Scanning has false positives, so tune it and keep it blocking for high-confidence patterns.
+
+> **Say it in an interview.** Rotate first, investigate second. Prevent with scanning, short-lived credentials and least privilege so a leak has a small blast radius.
+
+<a id="clock-skew-cron"></a>
+### Clock skew and everyone's cron at :00
+
+**What you see.** Tokens are rejected as 'not yet valid' or 'expired' on a few hosts. Separately, every hour on the hour latency spikes and the database load jumps.
+
+**Why it happens.** Signed tokens, TLS and distributed locks rely on clocks that agree within seconds. A node with a drifting clock breaks them. Scheduled jobs that all run at minute zero hit shared dependencies at the same moment, and so do caches whose TTL is a round number.
+
+**How to confirm it.** NTP offset per host. Rejections that map to specific nodes. Load graphs with sharp peaks on the hour.
+
+**Fix now.** Fix time sync on the affected nodes (chrony or the cloud time service). Move the heaviest cron jobs by a few minutes.
+
+**Fix for good.** Use the provider time sync on every node and alert on offset. Add random jitter to cron schedules and to TTLs. Allow a small clock skew in token validation. Avoid correctness that depends on exact clocks, use monotonic time for durations.
+
+**Trade-offs.** Jitter makes schedules less predictable for humans. It is worth it for shared dependencies.
+
+> **Say it in an interview.** Time is a dependency. I monitor offset, tolerate small skew, and add jitter to anything scheduled so the whole fleet does not wake up at the same second.
+
+<a id="postmortem-no-actions"></a>
+### The same incident happens again because actions never finish
+
+**What you see.** The postmortem is well written and the same failure returns three months later. The action items are still open.
+
+**Why it happens.** Actions without owners, dates and priority compete with feature work and lose. Blameless does not mean consequence-free. Review meetings celebrate the write-up and not the follow-through. Lessons stay in a document instead of changing a system.
+
+**How to confirm it.** Share of postmortem actions completed within 30 days. Repeat incidents by cause. Age of the oldest open action.
+
+**Fix now.** Pick the top two actions that would have prevented this one, give them owners and dates, and put them on the team roadmap.
+
+**Fix for good.** Every action has an owner, a date and a priority, and lives in the same tracker as feature work. Review open actions in the weekly ops review. Use the error budget policy to make reliability work win when the budget is low. Track repeat incidents as a leadership metric. Share learnings broadly.
+
+**Trade-offs.** Fewer, better actions beat long lists. Cap the list and drop what will never be done honestly.
+
+> **Say it in an interview.** A postmortem is finished when the system is safer, not when the document is published. I track action completion and repeat incidents as the real measure.
+
+<a id="oncall-burnout"></a>
+### On-call burnout and a single point of knowledge
+
+**What you see.** One engineer solves every hard incident. People dread on-call. Resignations start. Nobody else can restore the system when that person is away.
+
+**Why it happens.** Noisy pages, missing runbooks and a hero culture concentrate knowledge. The people who fix things fastest get paged most, which burns them out. A team that cannot hand off cannot scale, and a bus factor of one is an outage waiting for a vacation.
+
+**How to confirm it.** Pages per person and out-of-hours pages. Who resolves incidents (concentration). Time to resolve when the usual expert is away. Survey and attrition signals.
+
+**Fix now.** Rebalance the rotation, protect the overloaded person, and pair a second engineer on the next incident.
+
+**Fix for good.** Fix noisy alerts first. Runbooks for every page, tested by someone who did not write them. Shadow and reverse-shadow on-call. Incident commander training. Fair rotation with compensation and recovery time. Game days that rotate roles. Measure toil and cap it at 50 percent.
+
+**Trade-offs.** Spreading knowledge slows individual incidents in the short term. It is the only way to scale a team and keep people.
+
+> **Say it in an interview.** Reliability is a people system. I cut alert noise, write runbooks others can use, train through shadowing and game days, and watch load per person.
