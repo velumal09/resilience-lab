@@ -2,10 +2,11 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Resilience Lab</title>
 <meta name="description" content="Learn real SRE incidents: why they happen, root causes, fixes, trade-offs and lessons. Replay them, solve them in a quiz, or break things in a sandbox.">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head><body>
 <header class="top"><div class="in">
   <div class="logo"><i>R</i> Resilience Lab</div>
+  <a class="gh" href="https://github.com/velumal09/resilience-lab" target="_blank" rel="noopener">&#9733; Star on GitHub</a>
   <nav class="tabs"><button id="tabLearn" class="on">Learn</button><button id="tabQuiz">Fix-it quiz</button><button id="tabPlay">Sandbox</button></nav>
 </div></header>
 
@@ -14,6 +15,7 @@
     <div class="hero">
       <h1>Learn SRE by breaking things</h1>
       <p><b>100+ real incident scenarios</b>, about half of them runnable, each explained in depth: what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs and the lesson learned. Many are runnable with live charts. Running example: an e-commerce shipping API that calls carrier APIs.</p>
+      <p class="cta">Free and open source. <a href="https://github.com/velumal09/resilience-lab" target="_blank" rel="noopener">&#9733; Star it on GitHub</a>, <a href="https://github.com/velumal09/resilience-lab/issues/new?template=scenario-idea.md" target="_blank" rel="noopener">suggest a scenario</a> or <a href="https://github.com/velumal09/resilience-lab/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">add one with a pull request</a>. Also by the same author: <a href="https://github.com/velumal09/slo-budget" target="_blank" rel="noopener">slo-budget</a>, an error-budget calculator.</p>
       <div class="kpis" id="kpis"></div>
       <div class="legend"><span><span class="badge run">Runnable</span> simulated, with live charts, an incident clock and a fix you can apply</span><span><span class="badge exp">Explained</span> deep-dive write-up</span><span><span class="badge fam">Public incident</span> based on published post-mortems</span></div>
     </div>
@@ -82,5 +84,5 @@
     <div class="log"></div>
   </div>
 </template>
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body></html>
