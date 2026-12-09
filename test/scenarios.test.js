@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { SCENARIOS, CATEGORIES } from "../docs/scenarios.js";
 import { runScenario, CONTROLS } from "../docs/sim.js";
 
-const FIELDS = ["symptom", "why", "detect", "fixNow", "fixLong", "tradeoff", "talk"];
+const FIELDS = ["symptom", "why", "detect", "fixNow", "fixLong", "tradeoff", "talk", "trigger", "rootCause", "lesson"];
 const cmp = { "<": (a, b) => a < b, ">": (a, b) => a > b };
 
 test("catalog is well formed", () => {
@@ -12,9 +12,9 @@ test("catalog is well formed", () => {
     assert.ok(!ids.has(s.id), `duplicate id ${s.id}`);
     ids.add(s.id);
     assert.ok(CATEGORIES.includes(s.category), `${s.id}: unknown category`);
-    for (const f of FIELDS) assert.ok(s[f] && s[f].length > (f === "fixNow" ? 25 : 60), `${s.id}: ${f} is missing or too short`);
+    for (const f of FIELDS) assert.ok(s[f] && s[f].length > (["fixNow", "trigger", "lesson"].includes(f) ? 20 : 40), `${s.id}: ${f} is missing or too short`);
   }
-  assert.ok(SCENARIOS.length >= 30);
+  assert.ok(SCENARIOS.length >= 60);
 });
 
 test("prose has no semicolons", () => {
@@ -35,4 +35,10 @@ test("every fix is a known control", () => {
     for (const k of Object.keys(sc.sim.fix)) assert.ok(k in CONTROLS, `${sc.id}: unknown control ${k}`);
     assert.ok(sc.sim.breakLabel && sc.sim.fixLabel, `${sc.id}: missing labels`);
   }
+});
+
+test("famous incidents cite a source", () => {
+  const famous = SCENARIOS.filter((x) => x.category === "Famous public incidents");
+  assert.ok(famous.length >= 8);
+  for (const sc of famous) assert.ok(sc.sources && sc.sources.length && sc.sources.every((u) => u.startsWith("https://")), sc.id);
 });

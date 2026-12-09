@@ -1,90 +1,84 @@
 # Scenario catalog
 
-Generated from `docs/scenarios.js`. Run `npm run docs` to refresh.
-Scenarios marked **runnable** can be broken and fixed in the [live lab](https://velumal09.github.io/resilience-lab/).
-Running example: an e-commerce shipping API that calls carrier APIs.
+Generated from `docs/scenarios.js` and `docs/insights.js`. Run `npm run docs` to refresh.
+
+67 scenarios in 11 topics. **30 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **37 are explained** as deep-dive write-ups.
+
+Every scenario answers the same questions: what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer. Running example: an e-commerce shipping API that calls carrier APIs.
+
+Scenarios marked *public incident* are based on the published post-mortems linked in each entry. They are summarised in my own words and I stick to what the sources state.
 
 ## Index
 
-**Compute and scaling**
-
-- [A traffic burst arrives faster than HPA can react](#hpa-too-slow) (runnable)
-- [A fixed fleet meets 3x traffic](#no-autoscale) (runnable)
-- [Overload collapse: everyone fails because no one is turned away](#overload-collapse) (runnable)
-- [Pods are OOMKilled and restart in a loop](#oom-killed) (runnable)
-- [CPU throttling: latency spikes while CPU graphs look fine](#cpu-throttling)
-- [Scale-out is blocked: pods stay Pending](#pods-pending)
-- [An aggressive liveness probe kills pods that are only slow](#liveness-spiral) (runnable)
-- [CrashLoopBackOff and ImagePullBackOff during a rollout](#crashloop-imagepull)
-- [The Kubernetes control plane is overloaded](#control-plane-overload)
-
-**Networking**
-
-- [DNS amplification overloads CoreDNS](#dns-amplification) (runnable)
-- [NAT and ephemeral port exhaustion on outbound calls](#nat-exhaustion) (runnable)
-- [An availability zone goes away](#az-loss) (runnable)
-- [502s during every deploy: bad health checks and no connection draining](#lb-draining)
-- [A TLS certificate expires](#tls-expiry) (runnable)
-- [Load is not balanced: one pod is on fire and the rest are idle](#lb-imbalance) (runnable)
-- [Random 504s from mismatched idle timeouts and body limits](#ingress-504)
-- [Regional failover is slow because of DNS caching](#region-failover-dns)
-
-**Database**
-
-- [The database primary dies](#db-failover) (runnable)
-- [Autoscaling the app exhausts database connections](#db-connections) (runnable)
-- [One slow query takes the database down](#slow-query) (runnable)
-- [Replica lag: users do not see what they just saved](#replica-lag) (runnable)
-- [A schema migration locks a hot table](#migration-lock)
-
-**Cache**
-
-- [Cache stampede after a flush or restart](#cache-stampede) (runnable)
-- [The cache is a hard dependency, and it has a hot key](#cache-hard-dependency) (runnable)
-
-**Threads and dependencies**
-
-- [One slow carrier takes down every carrier](#thread-exhaustion) (runnable)
-- [A retry storm turns a blip into an outage](#retry-storm) (runnable)
-- [Timeouts do not line up, so work is done for nobody](#timeout-budget)
-- [The carrier rate limits you with 429s](#third-party-429) (runnable)
-- [Garbage collection pauses look like network problems](#gc-pauses)
-
-**Queues and async**
-
-- [Queue lag grows and CPU-based HPA does nothing](#queue-lag) (runnable)
-- [A poison message blocks a consumer forever](#poison-message) (runnable)
-- [At-least-once delivery creates duplicates](#duplicate-delivery)
-- [No backpressure: the queue fills the disk or the memory](#no-backpressure)
-- [A consumer rebalance storm stops processing](#consumer-rebalance)
-
-**Isolation and blast radius**
-
-- [A noisy tenant slows everyone down](#noisy-tenant) (runnable)
-- [Everything shares one control plane, so one mistake hits all of it](#blast-radius)
-- [A bot or DDoS flood drowns real customers](#bot-flood) (runnable)
-- [An over-broad IAM role turns a small bug into a big incident](#iam-overpermission)
-
-**Releases and change**
-
-- [A bad release goes to everyone at once](#bad-deploy) (runnable)
-- [A config or feature-flag change is a deploy without the safeguards](#config-push)
-- [A Terraform apply deletes something important, or the state lock is stuck](#terraform-state)
-- [A new WAF rule blocks legitimate customers](#waf-false-positive)
-
-**Operations**
-
-- [Alert fatigue: the page that matters is ignored](#alert-fatigue)
-- [Backups exist but the restore has never been tested](#untested-restore)
-- [A secret rotation breaks production](#secret-rotation)
-- [The error budget is gone and nobody acts on it](#slo-policy)
-- [A disk fills up and writes start failing](#disk-full) (runnable)
-- [A log flood or cardinality explosion breaks observability](#observability-cost)
-- [A secret is committed to a repository](#secrets-in-git)
-- [Clock skew and everyone's cron at :00](#clock-skew-cron)
-- [The same incident happens again because actions never finish](#postmortem-no-actions)
-- [On-call burnout and a single point of knowledge](#oncall-burnout)
-
+| Topic | Scenario | Type |
+|---|---|---|
+| Compute and scaling | [A traffic burst arrives faster than HPA can react](#hpa-too-slow) | Runnable |
+| Compute and scaling | [A fixed fleet meets 3x traffic](#no-autoscale) | Runnable |
+| Compute and scaling | [Overload collapse: everyone fails because no one is turned away](#overload-collapse) | Runnable |
+| Compute and scaling | [Pods are OOMKilled and restart in a loop](#oom-killed) | Runnable |
+| Compute and scaling | [CPU throttling: latency spikes while CPU graphs look fine](#cpu-throttling) | Explained |
+| Compute and scaling | [Scale-out is blocked: pods stay Pending](#pods-pending) | Explained |
+| Compute and scaling | [An aggressive liveness probe kills pods that are only slow](#liveness-spiral) | Runnable |
+| Compute and scaling | [CrashLoopBackOff and ImagePullBackOff during a rollout](#crashloop-imagepull) | Explained |
+| Compute and scaling | [The Kubernetes control plane is overloaded](#control-plane-overload) | Explained |
+| Networking | [DNS amplification overloads CoreDNS](#dns-amplification) | Runnable |
+| Networking | [NAT and ephemeral port exhaustion on outbound calls](#nat-exhaustion) | Runnable |
+| Networking | [An availability zone goes away](#az-loss) | Runnable |
+| Networking | [502s during every deploy: bad health checks and no connection draining](#lb-draining) | Explained |
+| Networking | [A TLS certificate expires](#tls-expiry) | Runnable |
+| Networking | [Load is not balanced: one pod is on fire and the rest are idle](#lb-imbalance) | Runnable |
+| Networking | [Random 504s from mismatched idle timeouts and body limits](#ingress-504) | Explained |
+| Networking | [Regional failover is slow because of DNS caching](#region-failover-dns) | Explained |
+| Database | [The database primary dies](#db-failover) | Runnable |
+| Database | [Autoscaling the app exhausts database connections](#db-connections) | Runnable |
+| Database | [One slow query takes the database down](#slow-query) | Runnable |
+| Database | [Replica lag: users do not see what they just saved](#replica-lag) | Runnable |
+| Database | [A schema migration locks a hot table](#migration-lock) | Explained |
+| Database | [Failover without fencing: two primaries accept writes](#db-split-brain) | Runnable |
+| Database | [A hot shard or partition takes 25 percent of traffic](#hot-partition) | Runnable |
+| Cache | [Cache stampede after a flush or restart](#cache-stampede) | Runnable |
+| Cache | [The cache is a hard dependency, and it has a hot key](#cache-hard-dependency) | Runnable |
+| Threads and dependencies | [One slow carrier takes down every carrier](#thread-exhaustion) | Runnable |
+| Threads and dependencies | [A retry storm turns a blip into an outage](#retry-storm) | Runnable |
+| Threads and dependencies | [Timeouts do not line up, so work is done for nobody](#timeout-budget) | Explained |
+| Threads and dependencies | [The carrier rate limits you with 429s](#third-party-429) | Runnable |
+| Threads and dependencies | [Garbage collection pauses look like network problems](#gc-pauses) | Explained |
+| Queues and async | [Queue lag grows and CPU-based HPA does nothing](#queue-lag) | Runnable |
+| Queues and async | [A poison message blocks a consumer forever](#poison-message) | Runnable |
+| Queues and async | [At-least-once delivery creates duplicates](#duplicate-delivery) | Explained |
+| Queues and async | [No backpressure: the queue fills the disk or the memory](#no-backpressure) | Explained |
+| Queues and async | [A consumer rebalance storm stops processing](#consumer-rebalance) | Explained |
+| Queues and async | [A producer floods the queue and nothing pushes back](#producer-flood) | Runnable |
+| Isolation and blast radius | [A noisy tenant slows everyone down](#noisy-tenant) | Runnable |
+| Isolation and blast radius | [Everything shares one control plane, so one mistake hits all of it](#blast-radius) | Explained |
+| Isolation and blast radius | [A bot or DDoS flood drowns real customers](#bot-flood) | Runnable |
+| Isolation and blast radius | [An over-broad IAM role turns a small bug into a big incident](#iam-overpermission) | Explained |
+| Releases and change | [A bad release goes to everyone at once](#bad-deploy) | Runnable |
+| Releases and change | [A config or feature-flag change is a deploy without the safeguards](#config-push) | Explained |
+| Releases and change | [A Terraform apply deletes something important, or the state lock is stuck](#terraform-state) | Explained |
+| Releases and change | [A new WAF rule blocks legitimate customers](#waf-false-positive) | Explained |
+| Operations | [Alert fatigue: the page that matters is ignored](#alert-fatigue) | Explained |
+| Operations | [Backups exist but the restore has never been tested](#untested-restore) | Explained |
+| Operations | [A secret rotation breaks production](#secret-rotation) | Explained |
+| Operations | [The error budget is gone and nobody acts on it](#slo-policy) | Explained |
+| Operations | [A disk fills up and writes start failing](#disk-full) | Runnable |
+| Operations | [A log flood or cardinality explosion breaks observability](#observability-cost) | Explained |
+| Operations | [A secret is committed to a repository](#secrets-in-git) | Explained |
+| Operations | [Clock skew and everyone's cron at :00](#clock-skew-cron) | Explained |
+| Operations | [The same incident happens again because actions never finish](#postmortem-no-actions) | Explained |
+| Operations | [On-call burnout and a single point of knowledge](#oncall-burnout) | Explained |
+| Famous public incidents | [Facebook 2021: the tools to fix the outage depended on the network that was down](#famous-facebook-bgp) | Runnable |
+| Famous public incidents | [Knight Capital 2012: one of eight servers kept the old code](#famous-knight-capital) | Runnable |
+| Famous public incidents | [CrowdStrike 2024: a content update crashed millions of machines](#famous-crowdstrike) | Explained |
+| Famous public incidents | [Cloudflare 2019: one regular expression used all the CPU worldwide](#famous-cloudflare-regex) | Explained |
+| Famous public incidents | [GitLab 2017: a deleted database and five backup methods that did not work](#famous-gitlab-delete) | Explained |
+| Famous public incidents | [AWS S3 2017: a debugging command removed far more capacity than intended](#famous-s3-typo) | Explained |
+| Famous public incidents | [Roblox 2021: a service-discovery cluster under load caused a 73-hour outage](#famous-roblox-consul) | Explained |
+| Famous public incidents | [Atlassian 2022: a maintenance script permanently deleted live customer sites](#famous-atlassian-delete) | Explained |
+| Incident response method | [The first 15 minutes of a major incident](#ic-first-15) | Explained |
+| Incident response method | [Triage method: the service is slow, now what?](#latency-triage) | Explained |
+| Incident response method | [Planning for a big launch or peak season](#capacity-launch) | Explained |
+| Incident response method | [Customer communication during an incident](#status-comms) | Explained |
 
 ---
 
@@ -93,7 +87,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="hpa-too-slow"></a>
 ### A traffic burst arrives faster than HPA can react
 
-*Runnable.* Break: Traffic x3 with autoscaling on. Fix: Pre-scale before the burst (higher minReplicas).
+*Runnable.* Failure: Traffic x3 with autoscaling on. Fix: Pre-scale before the burst (higher minReplicas).
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A predictable burst (sale, email, top of the hour). | Scaling reacts to a lagging metric and capacity is added in minutes, but the burst arrives in seconds. Nobody planned for the known peak. | Know your peaks. Scale ahead of known events and on leading signals, and keep headroom for the unknown. |
 
 **What you see.** Traffic triples at the top of the hour. Errors and timeouts for a few minutes, then everything recovers by itself. The graph of replicas looks like a staircase that was always one step behind.
 
@@ -112,7 +110,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="no-autoscale"></a>
 ### A fixed fleet meets 3x traffic
 
-*Runnable.* Break: Traffic x3, no autoscaling. Fix: Turn on autoscaling (HPA).
+*Runnable.* Failure: Traffic x3, no autoscaling. Fix: Turn on autoscaling (HPA).
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A traffic increase the fleet was not sized for. | Capacity was a fixed guess. No one measured the per-pod limit, and nothing adds capacity when load grows. | Measure capacity, set an autoscaler with a max, and alert before the cliff. |
 
 **What you see.** A marketing email goes out. Latency climbs, then almost every request times out. Adding pods by hand fixes it, but only after someone notices.
 
@@ -131,7 +133,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="overload-collapse"></a>
 ### Overload collapse: everyone fails because no one is turned away
 
-*Runnable.* Break: Traffic x3 on a fixed fleet. Fix: Load shedding (reject the excess fast).
+*Runnable.* Failure: Traffic x3 on a fixed fleet. Fix: Load shedding (reject the excess fast).
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Load above capacity, often with retries on top. | The service accepts everything it is offered and has no admission control, so work that will time out is still done. | Say no early. Stable goodput under overload beats trying to serve everyone and serving no one. |
 
 **What you see.** Traffic is 3x capacity. Instead of serving a third of requests, the service serves almost none. Goodput drops to near zero while the pods are 100 percent busy.
 
@@ -150,7 +156,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="oom-killed"></a>
 ### Pods are OOMKilled and restart in a loop
 
-*Runnable.* Break: A memory leak kills a pod every few seconds. Fix: Find the leak and right-size memory (autoscaling only hides it).
+*Runnable.* Failure: A memory leak kills a pod every few seconds. Fix: Find the leak and right-size memory (autoscaling only hides it).
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A leak, a big payload or a traffic peak pushes memory over the limit. | Memory limits, heap sizing and caches were never tied together, and nothing watches working set against the limit. | Memory is a budget. Size heap to the limit, bound caches and alert on working set and restarts. |
 
 **What you see.** Pods restart every few minutes with exit code 137. Capacity drops, latency rises, and the restarts cluster at busy times. Sometimes the node itself starts evicting pods.
 
@@ -169,6 +179,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="cpu-throttling"></a>
 ### CPU throttling: latency spikes while CPU graphs look fine
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A burst of work inside one scheduling period. | A CPU limit set from guesswork. The throttling metric is not on the dashboard, so averages looked healthy. | Average CPU lies. Watch throttled periods and be careful with CPU limits on latency-sensitive services. |
+
 **What you see.** p99 latency spikes in 100 ms steps. Average CPU shows 40 percent, so nothing looks wrong. Moving the pod to a bigger node does not help.
 
 **Why it happens.** A CPU limit is enforced by the CFS quota in 100 ms periods. A multi-threaded app can burn its whole quota in the first 20 ms of a period and then be frozen for the remaining 80 ms. Average CPU hides this. The effect is worst for apps with many threads, GC bursts and cold starts.
@@ -185,6 +201,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="pods-pending"></a>
 ### Scale-out is blocked: pods stay Pending
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| The autoscaler asks for more pods than the cluster can place. | Capacity limits (quota, IPs, instance availability, affinity) were never tested, so scale-out failed exactly when needed. | Autoscaling is only as good as the room under it. Test scale-to-max before you need it. |
 
 **What you see.** HPA wants 20 pods and gets 8. New pods sit in Pending. Autoscaling shows desired greater than current for a long time while latency is bad.
 
@@ -203,7 +225,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="liveness-spiral"></a>
 ### An aggressive liveness probe kills pods that are only slow
 
-*Runnable.* Break: Traffic rises 10 percent and slow pods get killed by the probe. Fix: Separate liveness from readiness and add a startup probe.
+*Runnable.* Failure: Traffic rises 10 percent and slow pods get killed by the probe. Fix: Separate liveness from readiness and add a startup probe.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A small rise in load or latency. | Liveness probes check things that are slow under load, so the safety net removes capacity at the worst time. | Liveness is for deadlocks and readiness is for traffic. Keep liveness cheap and local. |
 
 **What you see.** Traffic goes up slightly. A pod answers slowly, gets restarted, and the remaining pods take more load and also get restarted. Within a minute the whole deployment is flapping.
 
@@ -222,6 +248,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="crashloop-imagepull"></a>
 ### CrashLoopBackOff and ImagePullBackOff during a rollout
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A rollout with a bad config, secret, tag or registry problem. | The registry and secrets are single points of failure and rollouts can remove good pods before new ones are proven. | A stalled rollout is the safety net working. Keep old pods up and remove the registry as a single point of failure. |
+
 **What you see.** New pods never become Ready. kubectl shows CrashLoopBackOff or ImagePullBackOff. The rollout stalls, which is good, but capacity stays at the old level and someone has to unblock it.
 
 **Why it happens.** CrashLoopBackOff means the container starts and exits repeatedly, often because of a bad config, a missing secret, a failed migration or a bug. Kubernetes waits longer between each restart (up to 5 minutes). ImagePullBackOff means the image cannot be fetched: a wrong tag, missing registry credentials, a registry outage, or a pull rate limit when many nodes pull at the same time.
@@ -238,6 +270,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="control-plane-overload"></a>
 ### The Kubernetes control plane is overloaded
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A noisy controller, monitoring agent or flood of objects. | Unbounded objects and clients with no limits against a shared API server and etcd. | The control plane is a shared resource. Clean up objects and watch API latency. |
 
 **What you see.** kubectl is slow or times out. Deployments and autoscaling react late. Existing pods keep serving, but nothing new can be scheduled or changed.
 
@@ -260,7 +298,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="dns-amplification"></a>
 ### DNS amplification overloads CoreDNS
 
-*Runnable.* Break: Each request now causes about 6 DNS lookups. Fix: NodeLocal DNSCache and fewer lookups.
+*Runnable.* Failure: Each request now causes about 6 DNS lookups. Fix: NodeLocal DNSCache and fewer lookups.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Higher traffic or a release that stops caching DNS. | Default resolver settings multiply lookups and the cluster DNS is treated as plumbing, with no capacity plan or SLO. | DNS is a tier-0 dependency. Cache locally, reduce lookups and monitor it. |
 
 **What you see.** Random 5 second delays and 'could not resolve host' errors from many services at once. Pod CPU is fine. CoreDNS pods are busy or restarting.
 
@@ -279,7 +321,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="nat-exhaustion"></a>
 ### NAT and ephemeral port exhaustion on outbound calls
 
-*Runnable.* Break: Every call opens a new outbound connection through a small NAT. Fix: Reuse connections (keep-alive and pooling).
+*Runnable.* Failure: Every call opens a new outbound connection through a small NAT. Fix: Reuse connections (keep-alive and pooling).
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Traffic growth to a single destination. | Every request opens a new connection and the egress path has a fixed port budget nobody measured. | Reuse connections. Count your ports and alert before they run out. |
 
 **What you see.** Calls to a third-party API fail with connect timeouts or 'cannot assign requested address' only at higher traffic. The carrier says they see nothing wrong.
 
@@ -298,7 +344,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="az-loss"></a>
 ### An availability zone goes away
 
-*Runnable.* Break: Lose half of the capacity (one of two zones). Fix: Spread over 3 zones with N+1 headroom.
+*Runnable.* Failure: Lose half of the capacity (one of two zones). Fix: Spread over 3 zones with N+1 headroom.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A zone-level power, network or provider event. | Capacity was sized for normal load in all zones, not for losing one. Spread and headroom were never tested. | Design for N+1 zones, run with the headroom that implies, and rehearse an evacuation. |
 
 **What you see.** One AZ has a power or network event. Half of the pods and nodes vanish. The remaining pods are overloaded, and cross-zone traffic spikes.
 
@@ -317,6 +367,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="lb-draining"></a>
 ### 502s during every deploy: bad health checks and no connection draining
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Every rollout or scale-down. | Pod shutdown and load balancer deregistration are not coordinated, and idle timeouts differ between layers. | Zero-downtime deploys are a design with preStop, draining, honest readiness and aligned timeouts. Test it with traffic in CI. |
+
 **What you see.** A short burst of 502 and 503 on each rollout. Users see errors for a few seconds even though the rollout 'succeeded'.
 
 **Why it happens.** When a pod is terminated, Kubernetes removes it from endpoints and sends SIGTERM at about the same time. The load balancer, ingress and kube-proxy learn about the removal a few seconds later. If the app exits immediately, requests still being routed to it fail. The opposite problem is a pod that receives traffic before it is ready because the readiness probe checks only that the port is open, not that dependencies and caches are warm. Idle timeout mismatches (load balancer 60 seconds, app 5 seconds) cause random resets on reused connections.
@@ -334,7 +390,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="tls-expiry"></a>
 ### A TLS certificate expires
 
-*Runnable.* Break: The certificate expires at midnight. Fix: Renew the certificate and reload it everywhere.
+*Runnable.* Failure: The certificate expires at midnight. Fix: Renew the certificate and reload it everywhere.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A certificate reaches its end date. | Renewal relied on a person or on automation that was never monitored, and there was no inventory. | Expiry is certain. Automate renewal, alert on days left and test reload. |
 
 **What you see.** At exactly midnight UTC, calls to one service start failing with certificate errors. It affects every client at once. Nothing was deployed.
 
@@ -353,7 +413,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="lb-imbalance"></a>
 ### Load is not balanced: one pod is on fire and the rest are idle
 
-*Runnable.* Break: Long-lived connections pin most traffic to a few pods. Fix: L7 balancing and a maximum connection age.
+*Runnable.* Failure: Long-lived connections pin most traffic to a few pods. Fix: L7 balancing and a maximum connection age.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Long-lived connections concentrate on a few pods. | Connection-level balancing for protocols that multiplex many requests on one connection. | Averages hide imbalance. Balance per request and recycle connections. |
 
 **What you see.** Average CPU is 40 percent, yet some pods are at 100 percent and time out. After a scale-out the new pods get almost no traffic.
 
@@ -372,6 +436,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="ingress-504"></a>
 ### Random 504s from mismatched idle timeouts and body limits
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Idle connections and slow requests meet different timeouts. | Timeouts were set per component with no end-to-end table. | Write down every hop's timeout and move long work to async. |
+
 **What you see.** A small percentage of requests fail with 502 or 504, even at low load. Retrying works. Large uploads or slow reports fail every time.
 
 **Why it happens.** Every hop in the path has an idle timeout and a request size limit: CDN, load balancer, ingress, service mesh, app server. If the load balancer keeps idle connections for 60 seconds but the app closes them after 5, the balancer sometimes sends a request on a connection that was just closed. A long report that takes 90 seconds hits a 60 second limit and is cut off.
@@ -388,6 +458,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="region-failover-dns"></a>
 ### Regional failover is slow because of DNS caching
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A region fails and the runbook says to switch DNS. | Failover depends on DNS caching behaviour and a human decision, and was never rehearsed with real traffic. | State RTO and RPO, use faster failover than DNS and rehearse evacuation. |
 
 **What you see.** A region fails. The runbook says to switch DNS. Ten minutes later some clients still go to the dead region and some resolvers are stuck for an hour.
 
@@ -410,7 +486,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="db-failover"></a>
 ### The database primary dies
 
-*Runnable.* Break: Kill the DB primary. Fix: Automatic failover to a standby.
+*Runnable.* Failure: Kill the DB primary. Fix: Automatic failover to a standby.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Loss of the primary database node or zone. | A single writer with no tested, automated failover and clients that cannot reconnect cleanly. | State RPO and RTO, automate failover, make clients reconnect, and drill it. |
 
 **What you see.** Writes fail. Reads that miss the cache fail too. Error rate jumps to a third of traffic or more and stays until someone acts.
 
@@ -429,7 +509,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="db-connections"></a>
 ### Autoscaling the app exhausts database connections
 
-*Runnable.* Break: Traffic x3 with autoscaling, small database connection limit. Fix: Connection pooler (PgBouncer or RDS Proxy).
+*Runnable.* Failure: Traffic x3 with autoscaling, small database connection limit. Fix: Connection pooler (PgBouncer or RDS Proxy).
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Autoscaling adds pods during a spike. | Connection count scales with pod count while the database limit is fixed, and nothing sits between them. | Scaling stateless pods can break a stateful dependency. Pool connections and budget them from the database limit. |
 
 **What you see.** Traffic goes up and HPA adds pods, and errors go up instead of down. Logs say 'too many connections' or 'remaining connection slots are reserved'. The database CPU is low.
 
@@ -448,7 +532,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="slow-query"></a>
 ### One slow query takes the database down
 
-*Runnable.* Break: A new query does a full table scan. Fix: Add the index and set a statement timeout.
+*Runnable.* Failure: A new query does a full table scan. Fix: Add the index and set a statement timeout.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A release with a new query on a large table. | No plan review or production-sized testing for new queries, and no statement timeouts to cap the damage. | One query can take down a database. Review plans, set timeouts and watch top SQL. |
 
 **What you see.** After a release, database CPU hits 100 percent and every endpoint slows down, including ones that do not use the new feature. Rolling back the app does not help right away.
 
@@ -467,7 +555,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="replica-lag"></a>
 ### Replica lag: users do not see what they just saved
 
-*Runnable.* Break: Read replicas fall behind the primary. Fix: Read-your-writes routing (read from the primary right after a write).
+*Runnable.* Failure: Read replicas fall behind the primary. Fix: Read-your-writes routing (read from the primary right after a write).
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Heavy writes or a batch job on the primary. | Reads were sent to replicas without deciding which reads may be stale, and lag was not monitored. | Replicas are eventually consistent. Decide per read, route read-after-write to the primary and alert on lag. |
 
 **What you see.** A merchant creates a shipment and the next page says it does not exist. Refreshing a few seconds later shows it. Reports show old data.
 
@@ -486,6 +578,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="migration-lock"></a>
 ### A schema migration locks a hot table
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A schema change run during normal traffic. | Migrations were not designed to be lock-safe or backward compatible, and were coupled to the deploy. | Use expand and contract, concurrent index builds and lock timeouts. Never couple a risky migration to an app rollout. |
+
 **What you see.** During a deploy, requests pile up and time out. The migration has been running for minutes. The database shows many sessions waiting on a lock.
 
 **Why it happens.** Some DDL needs an exclusive lock, for example adding a column with a default on old versions, adding a foreign key or an index without CONCURRENTLY, or changing a type. The ALTER waits for existing transactions, and new queries queue behind the waiting ALTER. A single long transaction can turn a one-second change into a full outage.
@@ -500,6 +598,52 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 > **Say it in an interview.** Every migration must be backward compatible and lock-safe. I use expand and contract, concurrent index builds and lock timeouts, and I never couple a risky migration to an app deploy.
 
+<a id="db-split-brain"></a>
+### Failover without fencing: two primaries accept writes
+
+*Runnable.* Failure: A failover promotes a standby but the old primary is still alive. Fix: Fencing (STONITH) and a single writer lease.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A network partition followed by a failover. | Failover logic cannot tell dead from unreachable and does not fence the old primary. | Fence before you promote. Use quorum and a writer lease, and test with partitions. |
+
+**What you see.** After a network blip and a failover, some writes succeed and then disappear, or fail with conflicts. Two nodes both think they are the primary. Customers see records that flip between two versions.
+
+**Why it happens.** A failure detector cannot tell a dead node from a slow or partitioned one. If the system promotes a new primary while the old one is still running and reachable by some clients, both accept writes. Their data diverges. Merging it later is painful or impossible, so one side's writes are lost.
+
+**How to confirm it.** Two nodes reporting the primary role. Replication errors about diverged timelines. Write conflicts and unique key violations. Clients connected to different primaries.
+
+**Fix now.** Stop writes. Decide which node is the source of truth, shut the other one down (fence it), and plan how to reconcile the lost writes.
+
+**Fix for good.** Fence the old primary before promoting: cut its storage or network access, or power it off. Use a quorum and a lease so only one node can hold the writer role at a time. Use managed databases or proven consensus tooling instead of home-made scripts. Test failover with network partitions, not just with clean shutdowns.
+
+**Trade-offs.** Strict fencing can make a failover wait or fail rather than risk two writers. Availability is traded for consistency. For most data stores that is the right trade.
+
+> **Say it in an interview.** A failover is safe only if the old primary is fenced. I use a quorum and a writer lease, and I test with partitions, not just with a clean shutdown.
+
+<a id="hot-partition"></a>
+### A hot shard or partition takes 25 percent of traffic
+
+*Runnable.* Failure: One popular key or tenant lands on a single shard. Fix: Better shard key, key salting and splitting the hot shard.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A popular key, tenant or sequential ID. | A shard key with skewed access, and monitoring that looks at averages. | Sharding spreads data, not load. Watch the max per shard and design keys for even access. |
+
+**What you see.** Overall database and cache capacity looks fine, but one shard is at 100 percent and requests for the keys on it time out. Adding nodes does not help.
+
+**Why it happens.** Sharding spreads data, not load. A skewed key (a huge merchant, a viral item, a sequential ID or timestamp prefix) sends a big share of requests to a single shard. Throughput is capped by that one node. Rebalancing moves data around but cannot split one key that is itself too hot.
+
+**How to confirm it.** Per-shard CPU, requests and latency (look at max, not average). Top keys by request count. One partition throttled in managed stores like DynamoDB.
+
+**Fix now.** Cache the hot keys in front of the store. Throttle or shed the noisy caller. Split the hot shard if the platform supports it.
+
+**Fix for good.** Choose shard keys with high cardinality and even access. Add a random or hashed suffix (salting) to spread writes for a hot key, and aggregate on read. Use a write-behind buffer or a queue for counters. Monitor skew as a metric. Plan for the largest customers separately.
+
+**Trade-offs.** Salting makes reads more complex (scatter and gather). Caching hot keys adds staleness.
+
+> **Say it in an interview.** Averages hide hot shards. I watch the max per-shard load, pick keys for even access, and salt or cache the few keys that are too hot for one node.
+
 ---
 
 ## Cache
@@ -507,7 +651,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="cache-stampede"></a>
 ### Cache stampede after a flush or restart
 
-*Runnable.* Break: The cache is flushed (deploy, restart or failover). Fix: Request coalescing and stale-while-revalidate.
+*Runnable.* Failure: The cache is flushed (deploy, restart or failover). Fix: Request coalescing and stale-while-revalidate.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A cache restart, flush or mass expiry. | The database was sized for the warm-cache load and many requests miss the same key together. | A cache hides the real load. Coalesce misses, add jitter and test with a cold cache. |
 
 **What you see.** Right after a cache restart or a mass expiry, database load jumps several times above normal. Latency rises everywhere. The cache then slowly warms and things recover, unless the database falls over first.
 
@@ -526,7 +674,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="cache-hard-dependency"></a>
 ### The cache is a hard dependency, and it has a hot key
 
-*Runnable.* Break: The cache gets slow (700 ms per call). Fix: Fail open with a short timeout and protect the database with single flight.
+*Runnable.* Failure: The cache gets slow (700 ms per call). Fix: Fail open with a short timeout and protect the database with single flight.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| The cache becomes slow or unavailable. | Cache errors are treated as request errors and timeouts are longer than the call they save. | A cache must be a soft dependency: short timeout, fail open, and protect the source. |
 
 **What you see.** A Redis node is slow or down and the whole API fails, even though the data is still safe in the database. Or one key (a popular rate table) pins one shard at 100 percent CPU while others are idle.
 
@@ -549,7 +701,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="thread-exhaustion"></a>
 ### One slow carrier takes down every carrier
 
-*Runnable.* Break: One third-party API starts taking 10 seconds. Fix: Bulkheads (separate pools) plus tight timeouts.
+*Runnable.* Failure: One third-party API starts taking 10 seconds. Fix: Bulkheads (separate pools) plus tight timeouts.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| One dependency becomes slow, not down. | A shared thread pool with no per-dependency limit and long timeouts. Slowness consumes a shared resource. | Isolate dependencies with bulkheads, short timeouts and breakers. A slow dependency is worse than a dead one. |
 
 **What you see.** One carrier API becomes slow, not down. Soon the whole API is slow, including requests for other carriers and requests that call no carrier. Pods look idle on CPU but nothing is served.
 
@@ -568,7 +724,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="retry-storm"></a>
 ### A retry storm turns a blip into an outage
 
-*Runnable.* Break: A dependency gets slower and every client retries. Fix: Retry budget (cap extra load at 10 percent) with backoff.
+*Runnable.* Failure: A dependency gets slower and every client retries. Fix: Retry budget (cap extra load at 10 percent) with backoff.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A brief slowdown in a dependency. | Retries at several layers with no budget, no jitter and no deadline turn a blip into sustained overload. | Retries are a loan against capacity. Cap them, spread them and retry in one layer. |
 
 **What you see.** A downstream gets slow for 30 seconds. After it recovers, the system stays down. Request rate in the logs is 3 times the real user traffic.
 
@@ -587,6 +747,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="timeout-budget"></a>
 ### Timeouts do not line up, so work is done for nobody
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A slow request that outlives its caller. | Timeouts were chosen per component with no end-to-end budget, and work is not cancelled when the client leaves. | Timeouts form a chain. Make each shorter than the one before and propagate deadlines. |
+
 **What you see.** Users get errors at 30 seconds, but the backend logs show the work finishing at 45 seconds. Capacity looks full while goodput is low. Duplicate orders appear after retries.
 
 **Why it happens.** Each layer has its own timeout. If the client waits 10 seconds, the gateway 30, the service 60 and the database query has none, the client has long gone while the server is still working. That work is wasted and still uses threads, connections and database time. When the client retries, the old work and the new work both run, which can double-write.
@@ -604,7 +770,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="third-party-429"></a>
 ### The carrier rate limits you with 429s
 
-*Runnable.* Break: The carrier allows 40 calls per second and you send more. Fix: Client-side rate limiter, a queue and a rate cache.
+*Runnable.* Failure: The carrier allows 40 calls per second and you send more. Fix: Client-side rate limiter, a queue and a rate cache.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Traffic growth or a burst of calls to a vendor. | No client-side rate limiting, caching or quota monitoring against a fixed vendor limit. | A vendor quota is a capacity limit. Smooth, cache and watch usage before the vendor tells you. |
 
 **What you see.** Some label and rate calls fail with 429 Too Many Requests at busy times. The carrier is up. Errors rise with traffic and fall when it is quiet.
 
@@ -622,6 +792,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="gc-pauses"></a>
 ### Garbage collection pauses look like network problems
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A traffic or allocation increase. | A heap and collector tuned for a different workload, and no GC pause metric. | Pause time is a metric. Size heap and CPU together and pick a low-pause collector. |
 
 **What you see.** Every few minutes p99 latency jumps for a second or two. Health checks flap. Load balancer logs show timeouts, and the network team says the network is fine.
 
@@ -644,7 +820,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="queue-lag"></a>
 ### Queue lag grows and CPU-based HPA does nothing
 
-*Runnable.* Break: Message rate triples. Fix: KEDA: scale consumers on queue lag.
+*Runnable.* Failure: Message rate triples. Fix: KEDA: scale consumers on queue lag.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A higher message rate than the consumers handle. | Consumers scale on CPU, which stays low for I/O-bound work. The real signal, backlog, is not used. | Scale async workers on lag. Pick the target from a freshness SLO. |
 
 **What you see.** Labels, webhooks or tracking updates arrive late by minutes and then by hours. The queue depth graph climbs. The consumer deployment is not scaling and its CPU is low.
 
@@ -663,7 +843,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="poison-message"></a>
 ### A poison message blocks a consumer forever
 
-*Runnable.* Break: One malformed message that always fails. Fix: Dead-letter queue after 3 attempts.
+*Runnable.* Failure: One malformed message that always fails. Fix: Dead-letter queue after 3 attempts.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| One malformed or unprocessable message. | No dead-letter path or attempt limit, so one bad message consumes capacity forever. | Every queue needs a DLQ, an alarm on it and a way to redrive. |
 
 **What you see.** The queue grows slowly but steadily, one consumer keeps crashing or looping, and the same message ID appears in the logs again and again.
 
@@ -682,6 +866,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="duplicate-delivery"></a>
 ### At-least-once delivery creates duplicates
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A consumer crash, rebalance or timeout after processing. | At-least-once delivery was treated like exactly-once and handlers are not idempotent. | Assume every message can arrive twice. Use idempotency keys and an outbox. |
+
 **What you see.** A customer is charged twice, a label is bought twice, or a webhook arrives three times. It happens during deploys and during broker hiccups.
 
 **Why it happens.** Most queues guarantee at-least-once delivery. If a consumer processes a message and crashes before it acknowledges, the message comes back. Network retries and visibility timeouts that are shorter than the processing time do the same. Exactly-once processing across systems is not something you get for free.
@@ -698,6 +888,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="no-backpressure"></a>
 ### No backpressure: the queue fills the disk or the memory
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A producer faster than consumers for a long time. | Unbounded queues turn overload into delay and then into a crash, and producers never feel pushback. | A queue is a buffer, not a bottomless pit. Bound it, expire stale work and push back. |
 
 **What you see.** A producer is faster than consumers for hours. The broker runs out of disk or memory, or the oldest messages are hours old and no longer useful.
 
@@ -716,6 +912,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="consumer-rebalance"></a>
 ### A consumer rebalance storm stops processing
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A rolling deploy or scale event in the consumer group. | Poll intervals and batch sizes do not match processing time, so slow members are kicked out repeatedly. | Rebalances stop the group. Use cooperative rebalancing, static membership and short poll work. |
+
 **What you see.** A Kafka consumer group keeps rebalancing. Throughput drops to near zero. Lag grows even though all consumers are running.
 
 **Why it happens.** When members join or leave a group, partitions are reassigned and processing pauses. A consumer that takes too long between polls is kicked out, which causes a rebalance, which makes others slow to resume, which causes more kicks. Rolling deploys and autoscaling can trigger repeated rebalances. Too many consumers for the partition count do nothing.
@@ -730,6 +932,29 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 > **Say it in an interview.** Rebalances are stop-the-world for the group. I use cooperative rebalancing and static membership, keep poll work short, and scale with a cooldown.
 
+<a id="producer-flood"></a>
+### A producer floods the queue and nothing pushes back
+
+*Runnable.* Failure: A producer sends 6 times the normal message rate. Fix: Backpressure: bound the queue and throttle the producer.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A batch job or buggy client floods the queue. | No per-producer limits and no bound on the queue. | Bound queues, rate limit producers and give priorities their own lanes. |
+
+**What you see.** A batch job or a buggy client sends millions of messages. Queue depth explodes, the oldest message is hours old, and normal work waits behind the flood.
+
+**Why it happens.** Without a bound on the queue the producer never feels the consumer's limits. Consumers have a fixed rate, so the backlog only grows. Everything behind the flood waits, including urgent messages. Memory or disk on the broker may run out.
+
+**How to confirm it.** Produced rate versus consumed rate. Queue depth and age of the oldest message growing steadily. A single producer or tenant responsible for most messages.
+
+**Fix now.** Pause or throttle the producer. Move the flood to a separate low-priority queue. Purge messages that are no longer useful.
+
+**Fix for good.** Bound queues and apply backpressure: block the producer, return 429, or drop the lowest priority. Per-producer rate limits and quotas. Separate queues by priority and by tenant. TTLs on messages that go stale. Alert on age, not only depth.
+
+**Trade-offs.** Backpressure means producers must handle rejection. Dropping messages needs a clear rule about what may be lost.
+
+> **Say it in an interview.** A queue is a buffer, not a bottomless pit. I bound it, give priorities their own lanes, limit producers and alert on message age.
+
 ---
 
 ## Isolation and blast radius
@@ -737,7 +962,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="noisy-tenant"></a>
 ### A noisy tenant slows everyone down
 
-*Runnable.* Break: One customer sends a huge burst. Fix: Per-tenant rate limits and quotas.
+*Runnable.* Failure: One customer sends a huge burst. Fix: Per-tenant rate limits and quotas.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| One customer runs a large burst. | Shared capacity is first come, first served, with no per-tenant fairness or quotas. | Fairness must be designed. Limit per tenant and isolate the largest ones. |
 
 **What you see.** One merchant runs a bulk import. Every other merchant sees timeouts. Support tickets arrive from unrelated accounts at the same time.
 
@@ -756,6 +985,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="blast-radius"></a>
 ### Everything shares one control plane, so one mistake hits all of it
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A change to something global (config, library, certificate). | Shared fate: a single control plane, pipeline or account serves every region and customer at once. | Know what is global. Use cells and staggered rollouts to shrink the blast radius. |
+
 **What you see.** A global configuration change, a shared library bump or a bad certificate takes down every region and every customer at once.
 
 **Why it happens.** Shared things have shared fate: one config store, one deploy pipeline, one DNS zone, one database cluster, one account. Teams split the data plane into regions but keep a single global control plane. A change that applies everywhere at once has the whole product as its blast radius.
@@ -773,7 +1008,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="bot-flood"></a>
 ### A bot or DDoS flood drowns real customers
 
-*Runnable.* Break: 1500 extra requests per second of bot traffic. Fix: WAF rate-based rules and bot blocking at the edge.
+*Runnable.* Failure: 1500 extra requests per second of bot traffic. Fix: WAF rate-based rules and bot blocking at the edge.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Credential stuffing, scraping or a volumetric attack. | The origin is exposed to unfiltered traffic and scaling is the only defence. | Stop bad traffic at the edge with rate limits and bot controls, and rehearse the runbook. |
 
 **What you see.** Traffic quadruples with no business reason. Most requests hit one or two endpoints, often login or search, from a few ASNs or user agents. Real customers time out.
 
@@ -791,6 +1030,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="iam-overpermission"></a>
 ### An over-broad IAM role turns a small bug into a big incident
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A script bug or a stolen token. | Broad permissions granted for convenience and shared roles across workloads. | Least privilege per workload keeps mistakes and breaches small. |
 
 **What you see.** A script meant to clean up test buckets deletes production data. Or a compromised pod uses its node role to read every secret in the account.
 
@@ -813,7 +1058,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="bad-deploy"></a>
 ### A bad release goes to everyone at once
 
-*Runnable.* Break: A release fails 40 percent of requests. Fix: Canary release with automatic rollback.
+*Runnable.* Failure: A release fails 40 percent of requests. Fix: Canary release with automatic rollback.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A new release with a defect that tests did not catch. | Releases go to everyone at once with manual detection and manual rollback. | Ship small, reversible changes. Canary with automatic analysis and roll back first. |
 
 **What you see.** Minutes after a deploy the error rate rises. The change passed tests. Rolling back takes a long time because it is manual.
 
@@ -832,6 +1081,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="config-push"></a>
 ### A config or feature-flag change is a deploy without the safeguards
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A config or flag change applied everywhere. | Config bypasses the review, testing and staged rollout that code gets, and propagates instantly. | Config is production code. Validate it, stage it and keep a last-known-good fallback. |
+
 **What you see.** An outage starts with no code deploy. Someone changed a flag, a rate limit or an environment variable and it applied everywhere instantly.
 
 **Why it happens.** Config often skips the review, the test and the staged rollout that code gets. It propagates in seconds. A typo, an unexpected combination of flags or a limit set too low can be as damaging as a bug. Config systems can also fail closed, taking everything down when they are unreachable.
@@ -849,6 +1104,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="terraform-state"></a>
 ### A Terraform apply deletes something important, or the state lock is stuck
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| An apply that replaces or destroys a resource. | Applies are allowed from laptops, state is big, and deletion protection is missing on stateful resources. | Infrastructure changes need reviewed plans, CI-only applies and deletion protection. |
+
 **What you see.** A plan shows a database being replaced, or an apply fails halfway and the state is locked. Someone ran terraform from a laptop.
 
 **Why it happens.** Infrastructure as code makes a change in one place apply to everything that depends on it. A renamed resource looks like destroy and create. A changed immutable attribute forces replacement. Two people applying at once, or a crashed run, leave a lock. Drift from manual changes makes plans surprising. Remote state without locking invites corruption.
@@ -865,6 +1126,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="waf-false-positive"></a>
 ### A new WAF rule blocks legitimate customers
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A new WAF rule goes live. | Security rules skip the staged rollout and edge errors are not in the SLI. | Security controls are changes too. Count mode first, then enforce. |
 
 **What you see.** After a security rule change, a set of merchants gets 403 errors. Support tickets arrive while dashboards show healthy services.
 
@@ -887,6 +1154,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="alert-fatigue"></a>
 ### Alert fatigue: the page that matters is ignored
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A real incident arrives in a sea of noise. | Alerts are on causes, not symptoms, and are never pruned, so people learn to ignore them. | Page on user-visible symptoms using SLO burn rates and review the pager regularly. |
+
 **What you see.** On-call gets 50 pages a night, most of them noise. A real incident starts and the page is acknowledged and ignored, or found late in the morning.
 
 **Why it happens.** Alerts on causes (CPU, disk, a single pod) fire constantly and do not map to user pain. People learn to ignore pages. Static thresholds are too tight at peak and too loose at night. Every incident adds a new alert and nobody removes old ones.
@@ -903,6 +1176,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="untested-restore"></a>
 ### Backups exist but the restore has never been tested
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Data loss, corruption or an accidental delete. | Backups were assumed to work. Restores were never tested or timed, and copies lived in the same blast radius. | A backup you have not restored is a hope. Test restores and keep isolated copies. |
 
 **What you see.** After a data corruption or an accidental delete the team discovers the backup is empty, too old, encrypted with a key nobody can use, or takes 14 hours to restore.
 
@@ -921,6 +1200,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="secret-rotation"></a>
 ### A secret rotation breaks production
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A scheduled credential rotation. | Apps read secrets once at start and the rotation process has no overlap window or reload path. | Rotation is a deploy. Use two valid credentials, automatic reload and one source of truth. |
+
 **What you see.** After a scheduled credential rotation some services fail to authenticate. The new secret is correct but pods are still using the old one.
 
 **Why it happens.** Applications read secrets at start and keep them. A rotation that replaces the value without a rollout leaves old values in memory. Systems with a single credential have a moment where old and new are not both valid. Secrets copied into many places are rotated in only some of them.
@@ -937,6 +1222,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="slo-policy"></a>
 ### The error budget is gone and nobody acts on it
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| The error budget runs out. | The SLO has no agreed consequence, so product and reliability goals never trade off explicitly. | An SLO is a contract. Write the policy in advance and review the budget every week. |
 
 **What you see.** The SLO has been missed for two months. Releases continue as usual. Reliability work is always next quarter.
 
@@ -955,7 +1246,11 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="disk-full"></a>
 ### A disk fills up and writes start failing
 
-*Runnable.* Break: The database volume reaches 100 percent. Fix: Free and grow the volume, then fix the cause (retention and rotation).
+*Runnable.* Failure: The database volume reaches 100 percent. Fix: Free and grow the volume, then fix the cause (retention and rotation).
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Log, table or WAL growth fills the volume. | No growth-rate alerting, retention policy or ownership of storage headroom. | Alert on time to full, not percent used, and own retention. |
 
 **What you see.** Reads work, writes fail with 'no space left on device'. A database or log volume is at 100 percent. Sometimes the node goes NotReady or the database crashes and refuses to start.
 
@@ -974,6 +1269,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="observability-cost"></a>
 ### A log flood or cardinality explosion breaks observability
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A new high-cardinality label or a log loop. | No limits on label values or log volume, and critical alerting shares the big pipeline. | Observability is production with a budget. Limit cardinality and protect the alert path. |
+
 **What you see.** The monitoring bill doubles overnight. Dashboards time out. Sometimes the metrics backend runs out of memory exactly during an incident.
 
 **Why it happens.** Each unique combination of label values creates a time series. A label with user IDs, request IDs or full URLs creates millions of series. Debug logging left on, or an error loop, can emit gigabytes per hour. The system you need during an incident is the first to degrade.
@@ -990,6 +1291,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="secrets-in-git"></a>
 ### A secret is committed to a repository
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A secret committed to a repository. | Long-lived, broad credentials copied into many places with no scanning. | Rotate first. Prevent with scanning, short-lived credentials and least privilege. |
 
 **What you see.** A scanner or a stranger tells you a cloud key or API token is in a public or widely shared repo. Unusual API calls or cloud spend appear within minutes.
 
@@ -1008,6 +1315,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="clock-skew-cron"></a>
 ### Clock skew and everyone's cron at :00
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A drifting clock or a job at minute zero. | Time sync is not monitored and schedules are round numbers shared across the fleet. | Time is a dependency. Monitor offset and add jitter to schedules. |
+
 **What you see.** Tokens are rejected as 'not yet valid' or 'expired' on a few hosts. Separately, every hour on the hour latency spikes and the database load jumps.
 
 **Why it happens.** Signed tokens, TLS and distributed locks rely on clocks that agree within seconds. A node with a drifting clock breaks them. Scheduled jobs that all run at minute zero hit shared dependencies at the same moment, and so do caches whose TTL is a round number.
@@ -1024,6 +1337,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 
 <a id="postmortem-no-actions"></a>
 ### The same incident happens again because actions never finish
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| The same failure returns. | Follow-up actions have no owner, date or priority and compete with feature work. | A postmortem is finished when the system is safer, not when the document is published. |
 
 **What you see.** The postmortem is well written and the same failure returns three months later. The action items are still open.
 
@@ -1042,6 +1361,12 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 <a id="oncall-burnout"></a>
 ### On-call burnout and a single point of knowledge
 
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A hard incident while the usual expert is away or tired. | Knowledge is concentrated, alerts are noisy and runbooks are thin. | Reliability is a people system. Cut noise, spread knowledge and watch load per person. |
+
 **What you see.** One engineer solves every hard incident. People dread on-call. Resignations start. Nobody else can restore the system when that person is away.
 
 **Why it happens.** Noisy pages, missing runbooks and a hero culture concentrate knowledge. The people who fix things fastest get paged most, which burns them out. A team that cannot hand off cannot scale, and a bus factor of one is an outage waiting for a vacation.
@@ -1055,3 +1380,303 @@ Running example: an e-commerce shipping API that calls carrier APIs.
 **Trade-offs.** Spreading knowledge slows individual incidents in the short term. It is the only way to scale a team and keep people.
 
 > **Say it in an interview.** Reliability is a people system. I cut alert noise, write runbooks others can use, train through shadowing and game days, and watch load per person.
+
+---
+
+## Famous public incidents
+
+<a id="famous-facebook-bgp"></a>
+### Facebook 2021: the tools to fix the outage depended on the network that was down
+
+*Runnable.* Failure: A backbone change takes the network down and the fix tools are inside it. Fix: Out-of-band access that does not depend on the production network.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A maintenance command meant to assess backbone capacity took down the backbone connections (per Facebook's post-mortem). | Dangerous commands lacked a safe audit step, DNS health logic withdrew routes, and recovery tools depended on the network that failed. | The tools to fix an outage must not depend on the thing that is broken. Guard dangerous commands and keep out-of-band access. |
+
+**What you see.** Every service disappears at once. Engineers cannot log in to fix it because remote access, internal tools and even some badge systems depend on the network that is down.
+
+**Why it happens.** Per Facebook's public write-up, a routine maintenance command meant to assess backbone capacity unintentionally took down the backbone connections. Their DNS servers then withdrew their BGP routes because they could not reach the data centers, so the whole company became unreachable from the internet. Recovery was slow because the normal tools and some physical access depended on the same network. Details of the physical access problems come from press reports and were not all confirmed by the company.
+
+**How to confirm it.** In this lab: availability is zero and nothing you do through normal channels works. In real life: BGP route withdrawals seen by outside monitors, DNS answers failing, and internal tooling unreachable.
+
+**Fix now.** Use out-of-band access: a separate management network, console servers, a different carrier, or people on site with a pre-approved procedure.
+
+**Fix for good.** Keep an out-of-band path that shares nothing with production (separate network, identity and tooling). Add safety checks to maintenance commands, such as an audit step that refuses to disconnect everything. Make DNS and BGP health checks smarter so one signal cannot withdraw everything. Rehearse a total loss of the network with the real access path.
+
+**Trade-offs.** Out-of-band networks cost money and add a security surface that must be locked down. A guard that blocks dangerous commands can slow legitimate emergency changes.
+
+> **Say it in an interview.** The tools to fix an outage must not depend on the thing that is broken. I keep out-of-band access, add guardrails to dangerous commands and rehearse total loss.
+
+Sources: <https://engineering.fb.com/2021/10/05/networking-traffic/outage/>
+
+<a id="famous-knight-capital"></a>
+### Knight Capital 2012: one of eight servers kept the old code
+
+*Runnable.* Failure: A manual deploy missed 1 of 8 servers, which now behave differently. Fix: Automated deploy with verification of every host and a kill switch.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A manual deployment missed one of eight servers and a new feature reused an old flag (public reports, SEC findings). | No automated deployment with verification, dead code left in place, and no business-level limit to stop runaway orders. | Automate and verify deployments, remove dead code and keep business-level circuit breakers. |
+
+**What you see.** After a release, one server in a group behaves very differently from the rest. A fraction of requests do something wrong, and the damage grows with every minute it runs.
+
+**Why it happens.** According to the SEC's account, the firm lacked adequate controls for deploying and testing its order router. Public reports say a new feature reused an old flag, one server was missed in a manual deployment and kept old code, and that old code reacted to the flag in an unintended way. Without a check that every host ran the same version, and without a quick stop button, the bad behaviour continued for about 45 minutes and cost the firm hundreds of millions of dollars.
+
+**How to confirm it.** Version and config drift across hosts. A subset of hosts with different error or behaviour patterns. Business metrics (orders, money) moving abnormally while technical health looks fine.
+
+**Fix now.** Use the kill switch or take the odd host out of service. Stop the flow first and investigate second.
+
+**Fix for good.** Automated, repeatable deployments to every host, with a check that all hosts report the same version. Never reuse an old flag for new behaviour, remove dead code. Feature flags with a tested off switch. Business-level limits that stop runaway behaviour (loss and volume caps). Code review and a rollout plan for risky releases.
+
+**Trade-offs.** Kill switches and business limits can stop legitimate activity. Set limits with the business and test them.
+
+> **Say it in an interview.** Manual steps across many hosts will eventually miss one. I automate deployments, verify version parity, retire dead flags and keep business-level circuit breakers.
+
+Sources: <https://www.sec.gov/news/press-release/2013-222>
+
+<a id="famous-crowdstrike"></a>
+### CrowdStrike 2024: a content update crashed millions of machines
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A content update with 21 expected input fields against 20 supplied (CrowdStrike's RCA). | A missing bounds check in a kernel-level component, a validator that missed the mismatch, and a fleet-wide release without staged rings. | Anything that runs with high privilege or fleet-wide needs rings, canaries and automatic halts. |
+
+**What you see.** A routine security content update arrives on millions of Windows machines. They crash at boot and keep rebooting. Fixes need hands-on recovery, machine by machine.
+
+**Why it happens.** In CrowdStrike's published root cause analysis, a new template type defined 21 input fields while the integration code supplied 20. The sensor read past the end of the array, and a missing bounds check let that crash the kernel-level component. The content validator missed the mismatch and the update went to the whole fleet at once instead of through staged rings.
+
+**How to confirm it.** A sudden wave of crash loops across a fleet right after a vendor update. Machines stuck in a boot loop, so remote management agents are also down.
+
+**Fix now.** Follow the vendor's recovery steps (boot into safe mode and remove the faulty file). Prioritise machines that run critical services. Use remote recovery tools where possible.
+
+**Fix for good.** Roll out any change that runs with high privilege in rings: a canary group first, then larger groups with monitoring and automatic stop. Treat content and configuration updates as deployments. Validate input counts and add bounds checks. Customers should control update timing for critical systems. Test the boot recovery path at scale.
+
+**Trade-offs.** Staged rollouts delay protection from fast-moving threats. The balance is a fast canary with strong automatic checks.
+
+> **Say it in an interview.** Content and config are code. Anything that runs at kernel level or fleet-wide needs rings, canaries, automatic halts and validators tested against the real interpreter.
+
+Sources: <https://www.crowdstrike.com/en-us/blog/channel-file-291-rca-available/>
+
+<a id="famous-cloudflare-regex"></a>
+### Cloudflare 2019: one regular expression used all the CPU worldwide
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A new WAF rule with a regular expression that backtracked heavily (Cloudflare's post-mortem). | No staged rollout for rule changes and no guard against runaway regex cost. | Rules are deployments. Stage them, limit their resource use and keep a global kill switch. |
+
+**What you see.** Traffic suddenly drops and customers see 502 errors across the world. CPU is at 100 percent on every edge machine. A rule that passed tests is the cause.
+
+**Why it happens.** Cloudflare's post-mortem says a WAF rule contained a regular expression that backtracked excessively, using all the CPU on the machines handling web traffic. The rule was deployed globally in one step, which meant no stage could catch it. The outage lasted about 27 minutes. Analyses also pointed at the missing protection against runaway regex cost.
+
+**How to confirm it.** CPU at 100 percent across the whole fleet at the same time right after a rule or config push. A deploy marker lines up with the start. Latency and 5xx rise together.
+
+**Fix now.** Roll back or disable the rule using a global kill switch. If the control plane is also overloaded, use an emergency path.
+
+**Fix for good.** Staged rollout for rule and config changes with canary traffic and automatic rollback. Use regex engines with guaranteed linear time or CPU limits per rule. Test rules against realistic traffic in a shadow mode. Have a tested global kill switch that does not depend on the broken fleet.
+
+**Trade-offs.** Linear-time regex engines support fewer features. Shadow testing delays urgent protections, so keep a fast path with extra safeguards.
+
+> **Say it in an interview.** Security rules are deployments. They need canaries, resource limits and a kill switch, and I choose engines whose worst case I can bound.
+
+Sources: <https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019>
+
+<a id="famous-gitlab-delete"></a>
+### GitLab 2017: a deleted database and five backup methods that did not work
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| An engineer removed the data directory on the wrong server during a replication fix (GitLab's postmortem). | Backups and snapshots were not working, unnoticed, and nothing made the production target obvious or the command safe. | Test restores, keep independent backups and put guardrails on destructive commands. |
+
+**What you see.** An engineer, tired and in the middle of fixing replication, deletes the data directory on the wrong server. The team then finds the backups are missing, empty or old.
+
+**Why it happens.** From GitLab's public postmortem: while fighting a replication problem, an engineer removed the data directory on the primary instead of the replica. The routine backups were not working, snapshots were not being taken on the machines in question, and the backups to object storage were empty. The best option left was a snapshot taken about six hours earlier, so the team lost several hours of data.
+
+**How to confirm it.** Backup job success is not the same as a usable backup. Check backup size, age and a real restore. Check that prompts and hostnames make the target server obvious.
+
+**Fix now.** Stop making changes. Find the most recent usable copy. Be open with customers about the state of things. Rebuild carefully.
+
+**Fix for good.** Regular automated restore tests with alerts on failure. Several independent backup methods and locations. Make destructive commands safe: clear prompts, distinct colours and hostnames for production, a second person for dangerous actions. Avoid working on production while exhausted, and hand off. Keep a written runbook for replication repair.
+
+**Trade-offs.** Extra safety steps slow down fixes during incidents. Put friction on the dangerous commands only, and keep everything else fast.
+
+> **Say it in an interview.** A backup nobody has restored is a hope, not a backup. I test restores, keep independent copies and put guardrails on the commands that can destroy data.
+
+Sources: <https://about.gitlab.com/blog/postmortem-of-database-outage-of-january-31/>
+
+<a id="famous-s3-typo"></a>
+### AWS S3 2017: a debugging command removed far more capacity than intended
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A command to remove a few servers removed a larger set (Amazon's summary). | The tool allowed too much capacity to be removed too quickly, and the subsystems had not been restarted at that scale in years. | Safe tools refuse dangerous inputs. Partition the blast radius and drill full restarts. |
+
+**What you see.** A routine operational command takes out a large share of a core storage service. Many other services and even the status dashboard stop working because they depend on it.
+
+**Why it happens.** In Amazon's public summary, an authorised engineer following an established playbook entered a command intended to remove a small number of servers from one subsystem, and a larger set was removed. That took out the index and placement subsystems, which then needed a full restart that took longer than expected because they had not been restarted at that scale for years. The status dashboard also depended on S3.
+
+**How to confirm it.** A sudden collapse of a foundational service in one region. Dependent services failing with the same errors. The status page unable to update.
+
+**Fix now.** Restore the removed capacity and restart subsystems in the right order. Communicate through a channel that does not depend on the affected service.
+
+**Fix for good.** Tools that limit how much capacity can be removed at once and how fast, with minimum safe levels. Cell or partition architecture so one command cannot touch everything. Regular restart drills at full scale. Keep the status page and runbooks independent of the services they report on.
+
+**Trade-offs.** Limits and confirmations slow routine work. Apply them to the operations that can cause the most damage.
+
+> **Say it in an interview.** A safe tool refuses dangerous inputs. I add rate and size limits to destructive commands, partition the blast radius and keep status communication independent.
+
+Sources: <https://aws.amazon.com/message/41926/>
+
+<a id="famous-roblox-consul"></a>
+### Roblox 2021: a service-discovery cluster under load caused a 73-hour outage
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A newer Consul streaming feature under very high load, plus a BoltDB disk-space bug (Roblox's report). | All backend services depended on one Consul cluster, and monitoring depended on the same system, which slowed diagnosis. | A shared control plane is shared fate. Keep monitoring independent and test critical infrastructure features at scale. |
+
+**What you see.** A core coordination service (service discovery and key-value) slows to a crawl. Services cannot find each other, and even the monitoring tools that depend on it go dark.
+
+**Why it happens.** Roblox's public report names two issues: a newer streaming feature in Consul that caused heavy contention under unusually high read and write load, and a bug in BoltDB that failed to reclaim disk space. The team first suspected hardware and replaced a node, which did not help. Monitoring depended on the same system, which limited visibility. All backend services ran on one Consul cluster, so a problem there affected everything.
+
+**How to confirm it.** Service-discovery latency and leader contention. Disk growth on the coordination nodes. Services failing health checks because they cannot resolve peers. Monitoring gaps because tools share the dependency.
+
+**Fix now.** Roll back the risky feature setting, restore from a known healthy state, and bring services back in controlled waves.
+
+**Fix for good.** Avoid a single shared coordination cluster for everything, split by function or cell. Keep monitoring and incident tools independent of the systems they watch. Load test new features of critical infrastructure at production scale before enabling. Prepare a cold-start plan for the whole fleet. Track upstream bug fixes for key dependencies.
+
+**Trade-offs.** Several clusters cost more to run and to keep consistent. A single shared one is simple until it fails for everyone.
+
+> **Say it in an interview.** A shared control plane is a shared fate. I split critical coordination systems, keep monitoring independent and test new infrastructure features at real scale.
+
+Sources: <https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021>
+
+<a id="famous-atlassian-delete"></a>
+### Atlassian 2022: a maintenance script permanently deleted live customer sites
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A script ran with the wrong kind of IDs in permanent-delete mode (Atlassian's post-incident review). | The API accepted the wrong ID type, permanent delete sat next to the routine mode, and restoring at scale was not practised. | Soft delete first, typed inputs, dry runs, a second approver and practised large-scale restores. |
+
+**What you see.** A clean-up job meant for unused apps runs against live customer sites. Sites disappear, support contacts are gone too, and recovery takes days because there is no quick undo.
+
+**Why it happens.** From Atlassian's post-incident review: the script was given the wrong kind of identifiers (site IDs instead of app IDs) and the API accepted them. The script also offered a permanent delete mode alongside the normal recoverable one, and it was used in the permanent mode. Restoring needed a long manual process for a subset of customers, and some customer contact data was removed too, which complicated communication. Atlassian reported about 400 customers with a full outage.
+
+**How to confirm it.** Deletion calls with unexpected volume or types. A sudden drop in active sites. Customers reporting missing sites. No soft-delete record to restore from.
+
+**Fix now.** Stop the script. Restore from backups. Set up direct communication with affected customers through another channel.
+
+**Fix for good.** Soft delete with a retention period before any permanent delete. Typed identifiers so an API rejects the wrong kind of ID. Dry runs that show what will be deleted and need a second approval. Separate permanent-delete tools from routine tools. Keep contact data outside the blast radius. Test large-scale restore regularly.
+
+**Trade-offs.** Soft delete costs storage and delays true removal (a compliance consideration). It is still the cheapest safety net.
+
+> **Say it in an interview.** Destructive actions need typed inputs, dry runs, a second approver and a soft-delete period. I also test restoring at scale, since that is what decides the outage length.
+
+Sources: <https://www.atlassian.com/engineering/post-incident-review-april-2022-outage>
+
+---
+
+## Incident response method
+
+<a id="ic-first-15"></a>
+### The first 15 minutes of a major incident
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A major alert with no roles defined. | No standard incident process, so people act in parallel without coordination. | Roles, severity and cadence in the first minutes shorten incidents more than any single technical skill. |
+
+**What you see.** An alert fires, the channel fills with opinions, five people start debugging the same thing, nobody updates stakeholders, and 40 minutes pass before anyone says what is actually known.
+
+**Why it happens.** Without roles, incidents become a crowd. People chase their own hypotheses, change things at the same time and destroy evidence. Leaders ask for updates and pull engineers away from the work. The first minutes decide whether the incident is short or long.
+
+**How to confirm it.** Signs of a weak response: no named commander, several people changing production, no written timeline, unclear severity, and updates only when someone is asked.
+
+**Fix now.** Name an incident commander, a communications lead and one or two investigators. State severity. Open one channel and one document. Write the first line of the timeline now.
+
+**Fix for good.** A standard incident process: severity levels with clear triggers, roles (commander, ops, comms, scribe), a single channel, a running timeline, regular update times (for example every 15 minutes), and a rule that mitigation comes before root cause. Practise with game days. The commander coordinates and does not debug.
+
+**Trade-offs.** Process feels heavy for small incidents. Scale it by severity so minor issues stay light.
+
+> **Say it in an interview.** In the first 15 minutes I assign roles, set severity, stabilise, communicate on a schedule, and prefer reversible mitigation over diagnosis. The commander coordinates and does not debug.
+
+<a id="latency-triage"></a>
+### Triage method: the service is slow, now what?
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Users report slowness. | No shared method, so investigation follows favourite suspects. | A short checklist (what changed, golden signals, dependency chain) beats intuition under stress. |
+
+**What you see.** Users say the app is slow. Dashboards show many numbers and none of them obviously wrong. The team argues about whether it is the database, the network or the code.
+
+**Why it happens.** Without a method, people pick favourite suspects. Slowness comes from a few places: too much load, a saturated resource, a slow dependency, a recent change, or errors and retries. A short, repeatable checklist narrows it quickly.
+
+**How to confirm it.** Use the four golden signals (latency, traffic, errors, saturation). Use RED for services (rate, errors, duration) and USE for resources (utilisation, saturation, errors). Compare to the baseline and to the last change.
+
+**Fix now.** Ask: what changed (deploys, flags, traffic, dependencies)? Where is the time spent (traces)? Which resource is saturated? Roll back the last change if it lines up.
+
+**Fix for good.** Dashboards organised around golden signals and dependencies. Distributed tracing with a service map. Deploy and flag markers on graphs. Runbooks that start with the same questions. SLO burn alerts that tell you the user impact first.
+
+**Trade-offs.** More dashboards and traces cost money and attention. Keep a small set of top-level views and drill down on demand.
+
+> **Say it in an interview.** I start with user impact and what changed, then look at golden signals, then walk the dependency chain with traces and find the saturated resource. I mitigate first and understand later.
+
+<a id="capacity-launch"></a>
+### Planning for a big launch or peak season
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A planned launch or peak season. | Real limits (cache, database, vendors, scaling time) were never tested. | Test to 2 to 3 times the forecast, with a cold cache, and check every dependency's quota. |
+
+**What you see.** A marketing launch or holiday peak is coming. Last year the service fell over at the worst moment. The plan is 'we will watch it and scale if needed'.
+
+**Why it happens.** Capacity problems are predictable but not obvious: caches go cold, databases and third parties have fixed limits, autoscaling lags, and people are on holiday. Nobody knows the real limits unless they tested them.
+
+**How to confirm it.** Missing numbers: expected peak traffic, per-pod limits, database and vendor limits, and the time to scale. No load test results at 2 to 3 times the forecast.
+
+**Fix now.** Pre-scale. Freeze risky changes. Put extra people on call and agree on who decides. Raise vendor limits and warm the caches.
+
+**Fix for good.** Forecast with the business, then load test to 2 to 3 times that with realistic traffic and a cold cache. Find the first bottleneck and fix it, then repeat. Check every dependency's quota. Define load shedding priorities and a degradation plan. Run a readiness review with a checklist, and a change freeze window. Run a game day.
+
+**Trade-offs.** Headroom costs money for a few days of the year. Cloud elasticity helps, but databases and vendors do not scale that fast.
+
+> **Say it in an interview.** I forecast, load test to 2 to 3 times, find the first bottleneck, check every dependency quota, define what to shed, freeze changes and run a game day before the event.
+
+<a id="status-comms"></a>
+### Customer communication during an incident
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| An outage that customers notice first. | Communication is nobody's job and updates have no cadence. | Communication is part of the fix. Name a comms lead and update on a schedule. |
+
+**What you see.** Customers learn about the outage from social media. The status page says 'investigating' for two hours. Support is flooded and sales hear nothing.
+
+**Why it happens.** Engineers focus on fixing, so communication is the first thing to slip. Silence makes people assume the worst. Vague or over-optimistic updates damage trust more than the outage does.
+
+**How to confirm it.** Time to first public update. Gaps between updates. Number of duplicate support tickets. Inconsistent messages between teams.
+
+**Fix now.** Post a first update within 10 to 15 minutes with what is affected and when the next update will come. Keep the cadence even if there is no news.
+
+**Fix for good.** A comms lead role separate from the commander. Templates for the first update, progress updates and the final summary. A status page hosted away from your own infrastructure. Pre-approved wording and escalation paths for executives and legal. Say what customers can do. Publish a plain-language post-incident summary with what you will change.
+
+**Trade-offs.** Early updates can be wrong. Say what you know, what you do not know yet, and when you will update again.
+
+> **Say it in an interview.** Communication is part of the fix. I separate the comms lead from the commander, update on a fixed schedule, say what we know and do not know, and publish an honest summary afterwards.

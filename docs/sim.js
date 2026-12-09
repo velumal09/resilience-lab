@@ -41,6 +41,7 @@ export const CONTROLS = {
   canary: false, rollback: false, multiAz: false, tenantLimit: false,
   probeFix: false, clientLimiter: false, diskFix: false, rebalance: false, waf: false,
   certRenew: false, readYourWrites: false, failOpen: false, memFix: false,
+  fencing: false, oobAccess: false, deployVerify: false, shardSplit: false, backpressure: false,
 };
 
 export function createState(cfg = {}) {
@@ -80,6 +81,9 @@ export function step(s, ctl = {}) {
   const load = c.baseRps * k.spike;
 
   if (f.certExpired && k.certRenew) f.certExpired = false;
+  if (f.splitBrain && k.fencing) f.splitBrain = false;
+  if (f.partialDeploy && k.deployVerify) f.partialDeploy = false;
+  if (f.lockout && k.oobAccess) { s.lockoutTicks = (s.lockoutTicks || 0) + 1; if (s.lockoutTicks >= 5) f.lockout = false; }
 
   // ---- deploys: a bad version fails 40% of the requests it serves
   if (f.badDeploy) {
@@ -159,7 +163,10 @@ export function step(s, ctl = {}) {
   const carrierFail = carrierDown ? cs : cs * limited;
   const diskFail = f.diskFull && !k.diskFix ? c.writeShare : 0;
   const lagFail = f.replicaLag && !k.readYourWrites ? c.readShare * 0.3 : 0;
-  const certFail = f.certExpired ? 1 : 0;
+  const certFail = f.certExpired || f.lockout ? 1 : 0;
+  const splitFail = f.splitBrain ? c.writeShare : 0;
+  const partialFail = f.partialDeploy ? 0.125 : 0;
+  const shardFail = f.hotPartition && !k.shardSplit ? 0.25 : 0;
 
   // ---- DNS and NAT
   const lookups = (f.dnsAmplify ? 6 : 1) / (k.nodeLocalDns ? 8 : 1);
@@ -170,7 +177,7 @@ export function step(s, ctl = {}) {
   const inner = capacity > 0
     ? 1 - (1 - dbFail) * (1 - overloadFail) * (1 - transient) * (1 - threadFail)
         * (1 - carrierFail) * (1 - deployFail) * (1 - dnsFail) * (1 - natFail)
-        * (1 - diskFail) * (1 - lagFail) * (1 - certFail)
+        * (1 - diskFail) * (1 - lagFail) * (1 - certFail) * (1 - splitFail) * (1 - partialFail) * (1 - shardFail)
     : 1;
   const shedAll = (shed + shedLoad) / Math.max(1, load);
   const userFail = clamp01(shedAll + (1 - shedAll) * inner);
@@ -188,7 +195,7 @@ export function step(s, ctl = {}) {
   if (f.leak && !k.memFix && (s.t + 1) % 3 === 0) s.replicas = Math.max(0, s.replicas - 1);
 
   // ---- queue and consumers (async side, separate from API availability)
-  const produce = c.msgRate * k.queueSpike;
+  const produce = c.msgRate * k.queueSpike * (f.producerFlood && !k.backpressure ? 6 : 1);
   if (k.keda) {
     const want = Math.min(c.maxConsumers, Math.ceil((produce + s.backlog / 30) / c.perConsumer));
     if (s.consumers < want) s.consumers = Math.min(want, s.consumers + 2);
@@ -203,7 +210,7 @@ export function step(s, ctl = {}) {
 
   s.t++;
   const row = {
-    t: s.t, replicas: s.replicas, dbUp: s.dbUp, breaker: s.breaker, util,
+    t: s.t, rps: Math.round(load), replicas: s.replicas, dbUp: s.dbUp, breaker: s.breaker, util,
     availability: round(100 * (1 - userFail)), errorRate: round(100 * userFail),
     p95: Math.round(shedAll > 0.5 ? 20 : Math.min(p95Raw, c.timeout)),
     cacheHit: round(s.cacheHit), dbLoad: Math.round(dbLoad), conns: Math.round(conns),
