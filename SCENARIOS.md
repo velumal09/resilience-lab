@@ -2,7 +2,7 @@
 
 Generated from `docs/scenarios.js` and `docs/insights.js`. Run `npm run docs` to refresh.
 
-112 scenarios in 11 topics. **56 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **56 are explained** as deep-dive write-ups.
+127 scenarios in 11 topics. **63 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **64 are explained** as deep-dive write-ups.
 
 Every scenario answers the same questions: what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer. Running example: an e-commerce shipping API that calls carrier APIs.
 
@@ -26,6 +26,9 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Compute and scaling | [The autoscaler flaps up and down every few minutes](#hpa-flapping) | Explained |
 | Compute and scaling | [Pods are Pending because new nodes take minutes to arrive](#node-scaleup-lag) | Explained |
 | Compute and scaling | [The monitoring agent uses fifteen percent of every host](#monitoring-agent-overhead) | Explained |
+| Compute and scaling | [A node dies and its pods take minutes to move](#node-notready-slow-eviction) | Runnable |
+| Compute and scaling | [No resource requests: the node is overcommitted and pods get evicted](#no-requests-limits-overcommit) | Runnable |
+| Compute and scaling | [A StatefulSet pod is stuck because its disk lives in another zone](#statefulset-volume-zone-stuck) | Explained |
 | Networking | [DNS amplification overloads CoreDNS](#dns-amplification) | Runnable |
 | Networking | [NAT and ephemeral port exhaustion on outbound calls](#nat-exhaustion) | Runnable |
 | Networking | [An availability zone goes away](#az-loss) | Runnable |
@@ -42,6 +45,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Networking | [Idle connections are cut in the middle by a load balancer](#idle-timeout-mismatch) | Runnable |
 | Networking | [Replacing the VPN breaks every IP allowlist](#vpn-replacement-allowlists) | Explained |
 | Networking | [Moving one tier to the cloud adds seconds to every page](#chatty-hybrid-latency) | Runnable |
+| Networking | [The Service exists but sends traffic to nothing](#service-no-endpoints) | Runnable |
+| Networking | [A default-deny NetworkPolicy breaks everything because DNS was forgotten](#network-policy-blocks-dns) | Runnable |
 | Database | [The database primary dies](#db-failover) | Runnable |
 | Database | [Autoscaling the app exhausts database connections](#db-connections) | Runnable |
 | Database | [One slow query takes the database down](#slow-query) | Runnable |
@@ -91,6 +96,11 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Releases and change | [Failing over to a standby that quietly drifted](#standby-drift-failover) | Runnable |
 | Releases and change | [A language upgrade turns a latent bug into an outage](#language-upgrade-latent-bug) | Runnable |
 | Releases and change | [One monitoring template change pages hundreds of teams](#monitoring-template-blast-radius) | Explained |
+| Releases and change | [The admission webhook is down, so nothing can be created](#admission-webhook-outage) | Runnable |
+| Releases and change | [The ConfigMap changed but the pods still use the old values](#configmap-stale-pods) | Runnable |
+| Releases and change | [The :latest tag means different nodes run different code](#latest-tag-drift) | Runnable |
+| Releases and change | [A hotfix with kubectl is silently reverted by GitOps](#gitops-hotfix-reverted) | Explained |
+| Releases and change | [Ten clusters, ten slightly different configurations](#multi-cluster-rollout-drift) | Explained |
 | Operations | [Alert fatigue: the page that matters is ignored](#alert-fatigue) | Explained |
 | Operations | [Backups exist but the restore has never been tested](#untested-restore) | Explained |
 | Operations | [A secret rotation breaks production](#secret-rotation) | Explained |
@@ -110,6 +120,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Operations | [Synthetic checks are green while customers cannot check out](#synthetic-green-users-failing) | Explained |
 | Operations | [The monitoring system is down and nobody knows](#monitoring-system-down) | Explained |
 | Operations | [One outage creates four hundred tickets](#alert-ticket-storm) | Explained |
+| Operations | [An operator reconciles in a hot loop and hammers the API server](#operator-reconcile-hotloop) | Explained |
+| Operations | [Kubernetes Secrets are only base64, and many people can read them](#k8s-secrets-not-encrypted) | Explained |
 | Famous public incidents | [Facebook 2021: the tools to fix the outage depended on the network that was down](#famous-facebook-bgp) | Runnable |
 | Famous public incidents | [Knight Capital 2012: one of eight servers kept the old code](#famous-knight-capital) | Runnable |
 | Famous public incidents | [CrowdStrike 2024: a content update crashed millions of machines](#famous-crowdstrike) | Explained |
@@ -118,6 +130,9 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Famous public incidents | [AWS S3 2017: a debugging command removed far more capacity than intended](#famous-s3-typo) | Explained |
 | Famous public incidents | [Roblox 2021: a service-discovery cluster under load caused a 73-hour outage](#famous-roblox-consul) | Explained |
 | Famous public incidents | [Atlassian 2022: a maintenance script permanently deleted live customer sites](#famous-atlassian-delete) | Explained |
+| Famous public incidents | [Reddit 2023: a Kubernetes upgrade removed a node label the network depended on](#famous-reddit-pi-day) | Explained |
+| Famous public incidents | [OpenAI 2024: a new monitoring service overloaded the Kubernetes control plane](#famous-openai-telemetry) | Explained |
+| Famous public incidents | [Datadog 2023: an automatic OS update deleted the network routes on many nodes](#famous-datadog-systemd) | Explained |
 | Incident response method | [The first 15 minutes of a major incident](#ic-first-15) | Explained |
 | Incident response method | [Triage method: the service is slow, now what?](#latency-triage) | Explained |
 | Incident response method | [Planning for a big launch or peak season](#capacity-launch) | Explained |
@@ -682,6 +697,126 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Less data means less visibility. Decide which signals are worth their cost and be honest about what you give up.
 
 > **Say it in an interview.** Observability has a cost on the hosts and on the bill. I budget agent overhead, consolidate collectors and drop low value data at the source.
+
+<a id="node-notready-slow-eviction"></a>
+### A node dies and its pods take minutes to move
+
+*Runnable.* Failure: A node goes NotReady and the pods on it keep receiving traffic. Fix: Shorter toleration, good probes, spread across nodes and enough spare capacity.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A node hardware, kernel or network failure. | Defaults favoured safety over speed and replicas were not spread or backed by capacity. | Failure detection takes time. Design for the gap between the failure and the recovery. |
+
+**In plain words.** Kubernetes runs your pods on machines called nodes. When a node stops responding, Kubernetes does not move the pods right away. It waits a few minutes first, in case the node comes back. During that wait, some users may still be sent to pods that cannot answer. It is like a manager who waits five minutes before assuming a late employee is not coming.
+
+**Step by step.**
+
+1. A node loses power or network and stops sending heartbeats.
+2. After a short time the node is marked NotReady.
+3. The pods on it get a default wait of about five minutes before eviction.
+4. During the wait, some traffic still reaches pods that cannot respond.
+5. Users see errors for a share of requests.
+6. The wait ends and the pods are evicted and scheduled elsewhere.
+7. New pods start, pass readiness checks and take traffic.
+8. The error rate drops back to normal.
+
+**Key terms.** Node: A machine that runs pods. NotReady: A node status meaning the control plane has lost contact with it. Taint and toleration: A mark on a node and a pod rule about how long to stay on a marked node. Eviction: Removing a pod from a node so it can run elsewhere.
+
+**What you see.** A node crashes or loses network. For several minutes a share of requests fail. The pods on that node still show as Running in some views. Eventually new pods start elsewhere and things recover by themselves.
+
+**Why it happens.** When a node stops reporting, Kubernetes waits before it acts. The node is first marked NotReady, then pods get a default toleration of about 300 seconds before they are evicted and rescheduled. During that time traffic can still be sent to pods that cannot answer. Stateful pods may wait even longer so the cluster does not run two copies. Spare capacity is also needed for the pods to land somewhere.
+
+**How to confirm it.** Node status NotReady and the time pods stay on it. Endpoint lists that still include pods from the dead node. Request errors that match the node failure and end after about five minutes. Pods Pending after eviction because there is no room.
+
+**Going deeper (advanced).** The node lifecycle controller adds not-ready and unreachable taints. Pods tolerate them for tolerationSeconds, which defaults to 300 when the DefaultTolerationSeconds admission plugin adds it. Endpoint removal depends on the pod Ready condition, which can lag behind the real failure. Stateful workloads rely on the delay so that two copies never write to the same data. Shorten tolerations for stateless pods only. Spread replicas with topology spread constraints and keep enough free capacity for the pods to land. Client-side retries to a different endpoint hide most of the gap. Node auto-repair tools can replace the machine faster than the default timers.
+
+**Fix now.** Cordon and drain or delete the dead node object so pods reschedule now. Remove the dead pods from the Service endpoints. Add capacity if the pods are Pending.
+
+**Fix for good.** Spread replicas across nodes and zones with topology spread constraints. Set shorter tolerationSeconds for not-ready and unreachable on stateless workloads. Use readiness probes and fast client retries to avoid the dead pod. Keep headroom so evicted pods can land. Use node auto-repair.
+
+**Trade-offs.** Shorter tolerations recover faster but can cause needless pod churn during a brief network blip. Stateful workloads need the delay so two pods never write at once.
+
+> **Say it in an interview.** Kubernetes waits before it evicts. I spread replicas, shorten tolerations for stateless pods, keep headroom and use clients that retry to a different pod.
+
+<a id="no-requests-limits-overcommit"></a>
+### No resource requests: the node is overcommitted and pods get evicted
+
+*Runnable.* Failure: Pods run without requests or limits and fight for the same node. Fix: Set requests and limits from real usage and use quotas and defaults.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A traffic increase on a node that had been packed without requests. | The platform allowed workloads with no resource declarations. | The scheduler can only plan with the numbers you give it. |
+
+**In plain words.** A request tells Kubernetes how much CPU and memory a pod needs, so it can choose a node with room. A limit caps how much the pod may use. If you set neither, Kubernetes thinks the pod needs nothing and packs far too many pods onto one machine. When they all get busy, the machine runs out and the pods without requests are the first to be thrown out.
+
+**Step by step.**
+
+1. Teams deploy workloads without CPU or memory requests.
+2. The scheduler sees almost no requested resources and packs many pods on each node.
+3. Traffic grows and the pods use more CPU and memory than the node has.
+4. The node comes under pressure.
+5. Pods with no requests are in the BestEffort class and are evicted first.
+6. Neighbouring apps slow down because nothing limits the busy pod.
+7. Autoscaling shows odd numbers because it has no request to compare against.
+8. Teams add requests from real usage and the cluster becomes predictable.
+
+**Key terms.** Request: The amount of CPU or memory the scheduler reserves for a pod. Limit: The most a pod is allowed to use. QoS class: A rank from requests and limits that decides who is evicted first. Overcommit: Promising more resources than a machine really has.
+
+**What you see.** Under load some pods are slow, then evicted with messages about node pressure. Neighbouring apps suffer when one app gets busy. Autoscaling behaves oddly because utilisation numbers make no sense.
+
+**Why it happens.** Without requests the scheduler thinks a pod needs nothing, so it packs far too many pods on a node. Pods with no requests and no limits are in the BestEffort class and are the first to be evicted when memory is short. The HPA also cannot compute CPU utilisation without a request. One busy pod can starve its neighbours because nothing limits it.
+
+**How to confirm it.** Pods in BestEffort QoS. Node memory or CPU pressure and eviction events. Total requests far below real usage. HPA showing unknown for CPU. Pods from different teams slowing down together on the same node.
+
+**Going deeper (advanced).** Quality of service classes come from requests and limits. Guaranteed means requests equal limits for every container, Burstable means some are set, BestEffort means none. Under memory pressure the kubelet evicts BestEffort first, then Burstable pods using more than their request. CPU requests set the share under contention, and CPU limits can throttle a pod even when the node has spare CPU, so many teams set memory limits and CPU requests but skip CPU limits. HPA percentages use the request as the base. Enforce sanity with LimitRange defaults, ResourceQuota per namespace and admission policy. Use VPA recommendations or real percentile usage to size.
+
+**Fix now.** Set sensible requests and limits on the busiest workloads from observed usage. Move noisy pods off the shared nodes. Cordon the overloaded nodes while you fix it.
+
+**Fix for good.** Require requests with a LimitRange default and a ResourceQuota per namespace. Right-size from real metrics with a tool such as VPA in recommendation mode. Use admission policy to reject pods with no requests. Review QoS classes for critical workloads.
+
+**Trade-offs.** High requests waste money by reserving unused capacity. Low requests save money but risk eviction. Requests equal to limits give the most predictable behaviour at the cost of density.
+
+> **Say it in an interview.** Requests drive scheduling, limits drive throttling and kills, and the two together set the QoS class. I enforce them with defaults and quotas and size them from real usage.
+
+<a id="statefulset-volume-zone-stuck"></a>
+### A StatefulSet pod is stuck because its disk lives in another zone
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A node failure or zone capacity shortage that forces a restart in the wrong place. | Pods with zonal storage were not backed by capacity in that zone. | State has gravity. Plan capacity where the data lives. |
+
+**In plain words.** Some apps, like databases, need their own disk that keeps data when the pod restarts. A StatefulSet gives each pod its own disk and a stable name. On most clouds a disk lives in one data centre zone. If the pod must restart in a different zone, it cannot reach its disk and stays stuck. It is like a worker whose tools are locked in a building across town.
+
+**Step by step.**
+
+1. A StatefulSet runs three pods, each with its own disk in a certain zone.
+2. A node or zone has a problem and one pod stops.
+3. The pod must restart on a node in the same zone as its disk.
+4. That zone has no free capacity, or the old node still holds the disk.
+5. The pod stays Pending or ContainerCreating with a volume error.
+6. The app runs with fewer copies and has less redundancy.
+7. An engineer adds capacity in that zone or frees the old attachment.
+8. The pod starts, reattaches its disk and rejoins the group.
+
+**Key terms.** StatefulSet: A workload type where each pod has a stable name and its own storage. PersistentVolume: A piece of storage that outlives a pod. Node affinity: A rule that ties something to certain nodes or zones. WaitForFirstConsumer: A storage mode that creates the disk after the pod is placed.
+
+**What you see.** After a node or zone problem, one pod of a StatefulSet stays Pending or ContainerCreating. Events say volume node affinity conflict, or that the volume cannot attach. The other replicas are fine and the app runs with fewer copies.
+
+**Why it happens.** Each StatefulSet pod owns a PersistentVolumeClaim. On most clouds a block disk lives in one zone and can attach to only one node at a time. If the pod must restart in a zone that has no capacity, or the old node still holds the attachment, the pod cannot start. The disk follows the pod's identity, so the scheduler cannot simply place it anywhere.
+
+**How to confirm it.** Events with volume node affinity conflict, FailedAttachVolume or Multi-Attach error. kubectl describe pod and kubectl get pv show the zone of the volume. Capacity per zone and any node taints in that zone.
+
+**Going deeper (advanced).** A PersistentVolume carries node affinity for the zone it was created in, and the scheduler must respect it. volumeBindingMode WaitForFirstConsumer delays disk creation until a pod is scheduled, so the disk lands where compute exists. Multi-Attach errors come from a block volume still attached to a node that died, and the cloud may need a force detach after a timeout. Use a PodDisruptionBudget and topology spread to avoid losing two replicas together. For databases, application-level replication across zones is better than depending on one disk. Back up volumes with snapshots and test the restore path.
+
+**Fix now.** Add capacity or uncordon a node in the zone that holds the disk. If the old node is gone, force detach the volume through the cloud provider and let the pod start. Do not delete the PVC unless you have a restore plan.
+
+**Fix for good.** Use volumeBindingMode WaitForFirstConsumer so disks are created where pods can run. Keep node capacity in every zone the volumes live in. Use a PodDisruptionBudget and topology spread. Back up the volumes and test restores. For data stores, rely on application-level replication rather than a single disk.
+
+**Trade-offs.** Zonal disks are fast and cheap but tie a pod to a zone. Replicated storage across zones is more flexible but slower and costs more.
+
+> **Say it in an interview.** A StatefulSet pod is tied to its disk and a disk is tied to a zone. I keep capacity in every zone, bind volumes late and rely on replication, not on one disk.
 
 ---
 
@@ -1321,6 +1456,86 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Caches and replicas add staleness and complexity. Moving everything at once is risky, so use a staged plan with latency tests.
 
 > **Say it in an interview.** Latency is a hidden dependency in migrations. I measure calls per request, test with added network delay and migrate tiers that talk a lot together.
+
+<a id="service-no-endpoints"></a>
+### The Service exists but sends traffic to nothing
+
+*Runnable.* Failure: The Service selector no longer matches the pod labels. Fix: Match the selector, labels and target port, then check the endpoints.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A label rename or a port change in one manifest but not the other. | Two files had to agree and nothing checked that they did. | Healthy pods behind a Service with no endpoints is still an outage. Verify the wiring, not just the pods. |
+
+**In plain words.** In Kubernetes a Service is a stable address that sends traffic to a group of pods. It finds those pods by matching labels, like finding people by the name tag on their shirt. If the tag on the pods changes but the Service still looks for the old tag, it finds nobody. The pods are healthy and running, yet the address leads nowhere.
+
+**Step by step.**
+
+1. A team renames a label in the Deployment during a release.
+2. The Service selector still uses the old label, so it matches no pods.
+3. Kubernetes accepts both objects because each one is valid on its own.
+4. The endpoints list for the Service becomes empty or much shorter.
+5. Callers using the Service name get timeouts or connection refused.
+6. Calling a pod IP directly still works, which confuses the first look.
+7. An engineer compares the selector with the pod labels and finds the mismatch.
+8. The label or selector is fixed and endpoints fill up again.
+
+**Key terms.** Selector: The label rule a Service uses to choose its pods. Endpoints: The list of pod addresses a Service currently sends traffic to. targetPort: The container port a Service forwards to. Label: A key and value tag attached to an object.
+
+**What you see.** A new release goes out. The pods are Running and Ready. But calls through the Service time out or get connection refused. Calling a pod IP directly works.
+
+**Why it happens.** A Service finds its pods by label selector and sends traffic to a port number. If a label was renamed in the Deployment, or the selector has a typo, or the targetPort does not match the container port, the Service has zero endpoints, or only some. Kubernetes does not warn you. The Service object is valid, it just points at nothing.
+
+**How to confirm it.** kubectl get endpoints (or endpointslices) for the Service shows none or fewer than expected. Compare the Service selector with the pod labels. Check the targetPort against the container port. Calling the pod IP directly works while the Service name does not.
+
+**Going deeper (advanced).** Endpoints and EndpointSlices are built by a controller that watches pods matching the selector and keeps only the Ready ones. A targetPort that does not match the container port gives endpoints that exist but refuse connections, which looks different from zero endpoints. Named ports let the Service follow a port change without edits. Add a rollout check that waits for at least a set number of ready endpoints and makes a real request through the Service. Alert on Services with zero endpoints, and exclude those that scale to zero on purpose. Headless Services and ExternalName Services behave differently, so check which type you have before debugging.
+
+**Fix now.** Fix the label or the selector so they match. Fix the targetPort if it is wrong. Confirm the endpoints list now shows every ready pod.
+
+**Fix for good.** Template the labels in one place so the Deployment and Service cannot drift. Add a post-deploy check that the Service has endpoints and answers a test request. Alert when a Service has zero endpoints for a few minutes. Use named ports.
+
+**Trade-offs.** Strict checks in the pipeline slow releases a little. A zero-endpoint alert can be noisy for services that scale to zero on purpose, so exclude those.
+
+> **Say it in an interview.** A Service is only a selector and a port. When it fails I check the endpoints first, then labels, then the target port. I add a deploy check so a mismatch never reaches users.
+
+<a id="network-policy-blocks-dns"></a>
+### A default-deny NetworkPolicy breaks everything because DNS was forgotten
+
+*Runnable.* Failure: A deny-all egress policy is applied and DNS is not allowed. Fix: Allow egress to the cluster DNS and to the dependencies the app needs.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A security hardening change applied to many namespaces at once. | The policy template did not include DNS and there was no staged rollout or test. | Security controls are changes too. Stage them, test them from the workload, and include the basics like DNS. |
+
+**In plain words.** A network policy is a firewall rule for pods. Default-deny means nothing is allowed unless a rule says so. Apps almost always need to look up names like database.internal before they can connect, and that lookup is itself network traffic. If the lookup is blocked, every connection that uses a name fails, even though the network between the pods is fine.
+
+**Step by step.**
+
+1. A security team applies a default-deny egress policy to many namespaces.
+2. The policy contains no rule for DNS queries on port 53.
+3. Pods can no longer ask the cluster DNS for addresses.
+4. Every call that uses a name fails with a resolution error.
+5. Health checks that call dependencies fail, and alerts fire for many services.
+6. Engineers see healthy pods and no deploy, which makes the cause hard to spot.
+7. Someone tests nslookup from inside a pod and sees it fail.
+8. A DNS allow rule is added and the apps recover.
+
+**Key terms.** NetworkPolicy: A rule that limits which pods can send or receive traffic. Default deny: A policy that blocks everything not explicitly allowed. Egress: Traffic leaving a pod. CoreDNS: The cluster component that answers name lookups.
+
+**What you see.** A security team rolls out default-deny network policies. Soon the app logs name resolution errors for everything: the database, the cache, other services. Pods are healthy and nothing was deployed.
+
+**Why it happens.** A default-deny egress policy blocks all outbound traffic from the selected pods, including the port 53 queries to the cluster DNS. Without DNS, every call that uses a name fails. The app looks completely broken while the network and the pods are fine. Policies are also allow-lists, so every real dependency needs an explicit rule.
+
+**How to confirm it.** Errors like could not resolve host or temporary failure in name resolution right after a policy change. nslookup from inside a pod fails. Calling by IP works. The policy change appears in the audit log just before the errors start.
+
+**Going deeper (advanced).** NetworkPolicy is enforced by the network plugin, not by Kubernetes itself, so a cluster without a supporting plugin ignores it silently. Egress rules should name the DNS pods in kube-system by namespace and pod label, and allow both UDP and TCP on port 53 because large answers use TCP. NodeLocal DNS Cache needs its own rule since pods then talk to a node-local address. Some plugins offer logging or an audit mode to see what a policy would block before enforcing it. Stage rollouts per namespace and test with a debug pod. Remember that policies are additive allow-lists, so one broad rule can undo a strict one.
+
+**Fix now.** Add an egress rule that allows UDP and TCP port 53 to the DNS pods in kube-system. Then add rules for the real dependencies. If it is urgent, delete the new policy and reapply it in stages.
+
+**Fix for good.** Roll out policies namespace by namespace, in audit or log mode first if your network plugin supports it. Ship a DNS-allow rule as part of every default-deny template. Test from a pod after each change. Keep a standard set of allowed egress targets per workload type.
+
+**Trade-offs.** Default-deny greatly limits lateral movement after a breach. It costs more effort to define and keep rules per app, and it can break things quietly when dependencies change.
+
+> **Say it in an interview.** Default-deny is good security, but egress needs DNS and real dependencies listed. I roll it out in stages, test from a pod, and keep a DNS rule in the template.
 
 ---
 
@@ -3280,6 +3495,206 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** Shared automation has a shared blast radius. I put canaries, tests and revert paths in front of every platform-wide change, including monitoring.
 
+<a id="admission-webhook-outage"></a>
+### The admission webhook is down, so nothing can be created
+
+*Runnable.* Failure: A policy webhook fails closed and blocks every pod creation. Fix: Run it highly available and set a safe failure policy and scope.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A policy engine upgrade or a node problem that takes the webhook pods down. | A critical gate was a single point of failure with no scope limits and no emergency bypass. | Anything on the request path of every create is critical infrastructure. Treat it that way. |
+
+**In plain words.** Before Kubernetes saves a new object, it can ask other programs to approve or change it. These programs are called admission webhooks. They are like a security guard at the door. If the guard is told to refuse entry whenever they cannot be reached, and the guard falls asleep, nobody can get in. Here nobody can create or replace pods.
+
+**Step by step.**
+
+1. A policy engine runs as a webhook that checks every pod creation.
+2. The webhook is set to fail closed, so no answer means reject.
+3. The pods that run the webhook go down or become very slow.
+4. The API server calls the webhook and times out.
+5. Every pod creation in the matching namespaces is rejected.
+6. Crashed pods are not replaced and deployments stall.
+7. The webhook's own pods may be blocked too, which makes a deadlock.
+8. Engineers remove or relax the webhook configuration and the cluster moves again.
+
+**Key terms.** Admission webhook: An external program the API server asks to validate or change an object. failurePolicy: What the API server does when the webhook cannot be reached. Break-glass: A rare emergency way to bypass a control. Mutating: A webhook that changes an object before it is saved.
+
+**What you see.** Deployments hang. Pods that die are not replaced. Scaling up does nothing. The error says failed calling webhook, and the webhook service has no healthy backends.
+
+**Why it happens.** Admission controllers and webhooks run before an object is saved. If a validating or mutating webhook has failurePolicy Fail and its backend is down or slow, the API server rejects every matching request. That includes the pods that would replace crashed ones, and sometimes the webhook's own pods, which creates a deadlock. The control plane is up but nothing can change.
+
+**How to confirm it.** Events and API errors that mention failed calling webhook, with timeouts or no endpoints. kubectl get validatingwebhookconfigurations and mutatingwebhookconfigurations show which one matches. Pod creation fails across many namespaces at the same time.
+
+**Going deeper (advanced).** ValidatingWebhookConfiguration and MutatingWebhookConfiguration objects define rules, a failurePolicy and a timeout. failurePolicy Fail with a long timeout means every matching create waits and then fails. Use a namespaceSelector or objectSelector to exclude kube-system and the webhook's own namespace, and keep timeouts to a few seconds. Run several replicas with a PodDisruptionBudget and spread them over zones. Use Ignore for advisory checks and Fail only for rules that must hold, with a documented break-glass step that deletes the configuration. Newer clusters offer ValidatingAdmissionPolicy, which runs inside the API server with no network call.
+
+**Fix now.** Restore the webhook backend if you can. If that is not possible, change the failurePolicy to Ignore or delete the webhook configuration so pods can be created, then bring the webhook back and re-enable it.
+
+**Fix for good.** Run webhook backends with several replicas across zones and a PodDisruptionBudget. Exclude kube-system and the webhook's own namespace with a namespaceSelector. Keep timeouts short. Use failurePolicy Ignore for non-critical checks and Fail only for critical ones with a tested break-glass path.
+
+**Trade-offs.** Fail-closed webhooks give strong guarantees but add a hard dependency to every change. Fail-open webhooks keep the cluster moving but let bad objects slip through during an outage.
+
+> **Say it in an interview.** A webhook with failurePolicy Fail is a hard dependency on every create. I scope it, run it highly available, exclude system namespaces and keep a break-glass way to disable it.
+
+<a id="configmap-stale-pods"></a>
+### The ConfigMap changed but the pods still use the old values
+
+*Runnable.* Failure: A config change is applied but running pods keep the old values. Fix: Roll the pods on config change or reload the config safely.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A config edit with no pod restart. | The config and the workload were deployed as separate things with no link between them. | A config change is not live until the running processes have read it. |
+
+**In plain words.** A ConfigMap holds settings that pods can use. When a pod starts, it reads those settings. If you change the ConfigMap later, pods that are already running do not automatically notice for most ways of using it. It is like printing a rule book and then editing the master copy. Anyone holding the printed copy still follows the old rules until they get a new one.
+
+**Step by step.**
+
+1. An engineer edits a ConfigMap to change a setting.
+2. Kubernetes stores the new value and shows it in kubectl.
+3. Pods that read the value as an environment variable keep the old one.
+4. Pods that mount it as a file may get the file update after a delay, but the app does not re-read it.
+5. New pods that start later read the new value.
+6. The fleet now runs a mix of old and new behaviour.
+7. Users see inconsistent results depending on which pod answers.
+8. A rolling restart makes every pod read the new value.
+
+**Key terms.** ConfigMap: A Kubernetes object that stores non-secret settings. Rolling restart: Replacing pods a few at a time so the service stays up. subPath: A mount option that places one file in a folder and does not receive updates. Checksum annotation: A hash in the pod template that changes when config changes.
+
+**What you see.** Someone updates a ConfigMap to fix a setting. The change shows in kubectl, yet the app still behaves the old way. Some pods behave differently from others, depending on when they started.
+
+**Why it happens.** Values passed as environment variables are read once when the container starts, so a ConfigMap change never reaches a running pod. Files mounted from a ConfigMap do update, after a delay, but most apps read them only at startup. Mounts that use subPath never update at all. The cluster ends up with a mix of old and new behaviour.
+
+**How to confirm it.** Compare the running behaviour with the ConfigMap. Check pod start times against the time of the change. Look at how the value reaches the app: env var, mounted file or subPath. A config hash annotation, if you have one, will differ between pods.
+
+**Going deeper (advanced).** Environment variables are fixed at container start. Files from a ConfigMap volume are updated by the kubelet on a sync period, usually up to a minute or so, using an atomic symlink swap. A subPath mount never receives updates. Most apps need a reload signal or a file watcher to use the new file. A hash of the config in the pod template annotations turns each config change into a normal rolling update, with the same health gates and rollback as a code change. Helm checksum annotations and Kustomize configMapGenerator suffixes do this. Mark ConfigMaps immutable when you can, so changes always create a new object.
+
+**Fix now.** Restart the pods in a rolling way, for example with kubectl rollout restart on the Deployment, so every pod reads the new value.
+
+**Fix for good.** Put a hash of the config in the pod template annotations so any change triggers a rollout. Use tools such as Helm checksum annotations or Kustomize generated names. If the app supports live reload, use mounted files and a reload signal. Validate config before it is applied.
+
+**Trade-offs.** Rolling on every config change is safe and simple but restarts pods, which has a cost for stateful or slow-starting apps. Live reload avoids restarts but needs app support and careful testing.
+
+> **Say it in an interview.** Env vars from a ConfigMap are read at start, so a change does nothing until pods roll. I tie config to a rollout with a checksum annotation so the cluster never runs mixed config.
+
+<a id="latest-tag-drift"></a>
+### The :latest tag means different nodes run different code
+
+*Runnable.* Failure: Pods use a mutable tag and each node cached a different image. Fix: Pin images by version or digest and promote the same artifact.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A node replacement or restart that pulls a newer image. | Deploys named a tag that could change, so the manifest no longer described what was running. | If the manifest does not pin the artifact, you cannot say what is running or roll it back. |
+
+**In plain words.** A container image has a name and a tag, like app:latest. A tag is just a label and the owner can move it to point to a new build at any time. If the deployment says latest, two pods started on different days may run different code, and nobody can say which is which. It is like a recipe that says use the newest flour with no date on the bag.
+
+**Step by step.**
+
+1. The Deployment names an image with the latest tag.
+2. A new build is pushed and the latest tag moves to it.
+3. Existing pods keep running the old build.
+4. A node is replaced or a pod restarts and pulls the new build.
+5. The Deployment still looks identical, so Kubernetes starts no rollout.
+6. Pods in the same group now run different versions.
+7. Users see different behaviour depending on which pod answers.
+8. The team pins an exact version and rolls it out to every pod.
+
+**Key terms.** Tag: A movable label on a container image. Digest: A fixed hash that names exact image content. imagePullPolicy: A setting for when a node downloads an image. Immutable tag: A tag the registry will not allow to be moved.
+
+**What you see.** Some pods behave differently from others in the same Deployment. A restart suddenly changes behaviour. A rollback does not bring back the old code. Nobody can say which version is running.
+
+**Why it happens.** A tag such as latest can point to a different image tomorrow. Each node caches whatever it pulled first, and the default pull policy for latest is Always while other tags use IfNotPresent. New pods pull the newest image while older pods keep running the old one. The Deployment spec never changed, so Kubernetes sees nothing to roll out.
+
+**How to confirm it.** Compare the image digest of running pods with kubectl get pods -o jsonpath on imageID. Different digests under one tag means drift. Behaviour that changes after a node replacement or pod restart is a strong hint.
+
+**Going deeper (advanced).** The image pull policy defaults to Always for the latest tag and IfNotPresent for others, which is why behaviour differs by tag. Different nodes can also hold different cached layers of a mutable tag when the policy is IfNotPresent. A digest, written as image@sha256, names exact content and cannot move. Produce the artifact once in CI, record its digest, and promote the same digest through every environment. Turn on tag immutability in the registry and have admission policy reject latest. Show version or digest in a pod annotation and on dashboards so incidents can state what is running. Keep old versions available for rollback.
+
+**Fix now.** Pin the Deployment to a specific version or digest that you know is good and roll it out so every pod runs the same image.
+
+**Fix for good.** Never deploy mutable tags to production. Use immutable version tags or digests, produced once by CI and promoted unchanged through environments. Enable tag immutability in the registry. Record the version in an annotation and surface it in dashboards. Keep the previous version available for rollback.
+
+**Trade-offs.** Digests are exact but hard to read, so show the human version beside them. Immutable tags mean every change is a new tag, which needs a good pipeline.
+
+> **Say it in an interview.** A mutable tag is a moving target. I deploy immutable versions or digests, promote the same artifact through environments and make the running version visible.
+
+<a id="gitops-hotfix-reverted"></a>
+### A hotfix with kubectl is silently reverted by GitOps
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| An emergency edit done directly on the cluster. | The team had GitOps tooling but not the habits and the fast path to match it. | If the source of truth is Git, the fix must go through Git. |
+
+**In plain words.** GitOps means the desired state of the cluster is stored in Git and a tool keeps the cluster the same as Git. If someone changes the cluster by hand, the tool sees a difference and undoes the change. It is like fixing a sign on the wall while a cleaner puts the old sign back every evening, because the master plan still shows the old sign.
+
+**Step by step.**
+
+1. An incident starts and an engineer edits a Deployment with kubectl.
+2. The change fixes the problem and the engineer moves on.
+3. The GitOps controller compares the cluster with Git on its next sync.
+4. It finds a difference and treats it as drift.
+5. It sets the object back to what Git says, which removes the fix.
+6. The problem returns with no obvious cause.
+7. The team finds the sync in the tool's history.
+8. They make the same fix in Git and the controller applies it.
+
+**Key terms.** GitOps: Managing the cluster by changing files in Git and letting a tool apply them. Drift: A difference between the live system and its declared state. Self-heal: The controller automatically reverts manual changes. Source of truth: The one place that defines what should be running.
+
+**What you see.** During an incident someone edits a Deployment by hand and the problem goes away. Twenty minutes later the problem returns. The edit has vanished and nobody knows why.
+
+**Why it happens.** With GitOps, a controller such as Argo CD or Flux compares the cluster with Git and brings the cluster back to the Git state, often automatically. A manual kubectl edit is drift, so the controller removes it. The fix was never in the source of truth. The opposite problem also exists: a controller left on auto-sync can roll out a bad commit everywhere.
+
+**How to confirm it.** The GitOps tool shows the application as OutOfSync, and its history shows a sync right before the problem returned. The audit log shows the manual change. A diff between live and Git.
+
+**Going deeper (advanced).** Argo CD and Flux reconcile on an interval and on Git changes, and can self-heal automatically. Pausing auto-sync stops reversion, but the change then lives only on the cluster, so write it down and commit it as soon as possible. A fast path to merge an urgent fix, such as a short review rule for incidents, reduces the pressure to bypass Git. Audit logs show who changed what. Alert when an application stays OutOfSync for longer than a few minutes. Sync windows, manual sync for sensitive environments and progressive delivery limit the damage of a bad commit rolling out everywhere.
+
+**Fix now.** Make the same fix as a commit in Git and let the controller apply it. If you must change the cluster first, pause auto-sync for that application, and write down that you did.
+
+**Fix for good.** Treat Git as the only way to change a managed cluster. Give people a fast path to merge an urgent fix. Alert when something is OutOfSync for long. Limit direct write access and keep an audited break-glass role. Use sync windows and progressive sync for risky changes.
+
+**Trade-offs.** A strict GitOps rule slows the first minutes of an incident, but it keeps the cluster explainable. A break-glass path with a rule to commit afterwards gives speed and a record.
+
+> **Say it in an interview.** In GitOps the cluster follows Git. A manual change is temporary by design. I make the fix in Git, keep a break-glass path and alert on drift.
+
+<a id="multi-cluster-rollout-drift"></a>
+### Ten clusters, ten slightly different configurations
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A rollout that behaves differently in one cluster. | Clusters were managed as individual pets with manual changes. | What you test is only what you will run if every cluster is the same. |
+
+**In plain words.** Many companies run several Kubernetes clusters, for different regions or teams. Each one starts the same, but small manual changes pile up over time. After a year, no two are alike. A fix that works in one may fail in another and nobody knows why. It is like a chain of restaurants where every kitchen slowly changes the recipe.
+
+**Step by step.**
+
+1. A company creates clusters at different times from slightly different templates.
+2. Engineers make small manual changes to fix local problems.
+3. Add-on versions and policies drift apart.
+4. A change is tested in one cluster and works.
+5. The same change in another cluster meets a different setup and fails.
+6. An incident hits only some regions, and the cause is hard to find.
+7. Upgrades take weeks because every cluster needs special care.
+8. The team defines clusters from one base and rolls changes through rings.
+
+**Key terms.** Fleet: A group of clusters managed together. Ring: A stage in a rollout, such as test, canary or production. Version skew: The gap between versions of components or clusters. Overlay: A small set of changes laid on top of a shared base.
+
+**What you see.** A fix works in one cluster and fails in another. An incident affects only some regions. Nobody can list every difference between clusters. Upgrades take weeks because each cluster needs special handling.
+
+**Why it happens.** Clusters are created at different times and changed by different hands. Small manual changes, local overrides and skipped upgrades pile up. Add-on versions, admission policies and node settings diverge. A change tested in one cluster meets a different environment in the next, so the rollout carries hidden risk.
+
+**How to confirm it.** Diff add-on versions, Kubernetes versions, policies and key settings across clusters on a schedule. Look for clusters that fall behind on upgrades. Compare incident patterns by cluster. Track how many manual changes are made outside the pipeline.
+
+**Going deeper (advanced).** Fleet management tools and GitOps with a shared base and small overlays keep clusters aligned. Define rings such as test, canary and production groups, and require health checks before the change moves to the next ring. Track Kubernetes version skew and add-on versions in one inventory, and alert when a cluster falls behind. Compare clusters with automated diffs on policies, CRDs and node settings. Cluster API or similar tools create clusters from code. Keep the number of clusters as low as your isolation needs allow, since every extra cluster is more drift to manage.
+
+**Fix now.** For an active incident, compare the working and failing clusters first. Fix the specific difference, then record it in code.
+
+**Fix for good.** Define clusters from the same code and the same base with small, explicit overlays. Use a fleet tool or GitOps with a single source of truth. Roll changes through rings: a test cluster, a canary cluster, then the rest, with automatic checks. Run drift detection and set a maximum version skew. Keep the fleet small where you can.
+
+**Trade-offs.** Strict uniformity limits local flexibility. A few explicit overlays keep real needs visible without letting drift grow.
+
+> **Say it in an interview.** A fleet should be cattle. I build clusters from one definition, roll changes through rings, detect drift and limit version skew.
+
 ---
 
 ## Operations
@@ -4025,6 +4440,86 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** I reduce noise by correlating symptoms to one cause, using dependency data, and I keep suppressed alerts visible so nothing real is hidden.
 
+<a id="operator-reconcile-hotloop"></a>
+### An operator reconciles in a hot loop and hammers the API server
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A new custom resource version or an object that cannot converge. | The controller wrote on every pass and had no backoff or limit. | Every controller needs a brake. Convergence must be able to finish. |
+
+**In plain words.** An operator is a program that watches custom objects and keeps the real system matching what they describe. It works in a loop. It looks, compares, and fixes. If its own fix keeps triggering another look, the loop never rests. It is like a thermostat that clicks on and off hundreds of times a second and wears out the wiring, which here is the cluster API.
+
+**Step by step.**
+
+1. An operator watches a custom resource.
+2. On each reconcile it writes a status field to the object.
+3. That write creates a new change event for the same object.
+4. The event triggers another reconcile straight away.
+5. The loop repeats many times a second.
+6. The API server and etcd handle heavy load from one client.
+7. Other tools see slow or failing API calls.
+8. The team stops the operator, fixes the logic and redeploys.
+
+**Key terms.** Operator: A controller that manages an application using custom resources. Reconcile: Compare the desired and actual state and fix any difference. Backoff: Waiting longer after each failure before trying again. Custom resource: An object type added to Kubernetes by an extension.
+
+**What you see.** The cluster API gets slow. kubectl commands time out. One controller shows enormous request counts and logs the same reconcile message again and again, many times a second.
+
+**Why it happens.** An operator watches custom resources and reconciles them toward the desired state. If it updates the status or an annotation on every pass, that update triggers a new watch event, which triggers another reconcile, forever. A bad requeue rule, a conflict error without backoff, or a resource that can never reach the desired state has the same effect. Every loop costs the API server and etcd.
+
+**How to confirm it.** API server request rate and latency by user agent or client. Reconcile counts and error rate in the operator metrics. Logs repeating the same object. etcd request latency and object resource version churn on one resource.
+
+**Going deeper (advanced).** Controllers use work queues with rate limiters. Without exponential backoff, a failing reconcile requeues immediately. Writing status or annotations on every pass produces watch events even when nothing changed, so write only when the computed value differs. Conflict errors need a retry with backoff, not a tight loop. API Priority and Fairness can give each client a share so one controller cannot starve the rest. Watch controller metrics such as reconcile rate, error rate and queue depth, plus API server request rate by user agent. Test operators with thousands of objects and with resources that cannot converge.
+
+**Fix now.** Scale the operator to zero or fix and redeploy it. Remove or repair the resource it cannot reconcile. Check that the API server and etcd recover.
+
+**Fix for good.** Write reconcile logic that only updates when something really changed. Use rate-limited work queues with exponential backoff. Use API Priority and Fairness to protect the control plane from one client. Load test operators with many objects. Alert on reconcile rate and queue depth.
+
+**Trade-offs.** Strict rate limits protect the control plane but can delay legitimate reconciliation. Test limits with realistic object counts.
+
+> **Say it in an interview.** An operator is a controller loop, and a loop with no backoff is a denial of service on your own API server. I want idempotent updates, rate limits and metrics on every controller.
+
+<a id="k8s-secrets-not-encrypted"></a>
+### Kubernetes Secrets are only base64, and many people can read them
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A security review or a leaked kubeconfig. | The default behaviour was treated as secure without checking who could read the data. | Know where each secret lives, who can read it and how fast you can rotate it. |
+
+**In plain words.** A Kubernetes Secret looks protected, but by default its values are only encoded in base64. That is a way of writing text, not a lock. Anyone who is allowed to read the Secret, or who can read the database behind the cluster, sees the real value. A Secret is closer to a note in a drawer than a safe, and the access rules decide who can open the drawer.
+
+**Step by step.**
+
+1. A team stores a database password in a Kubernetes Secret.
+2. The value is only base64 encoded and stored in etcd without encryption.
+3. Roles in the cluster allow many people to get and list secrets.
+4. A backup of etcd is written to storage with the secret inside.
+5. A security review finds the password readable by many people.
+6. The team rotates the password and tightens who can read secrets.
+7. They turn on encryption at rest with a managed key.
+8. Longer term they move to an external secret store with short-lived credentials.
+
+**Key terms.** Base64: A way of writing data as text. It is not encryption. etcd: The database that stores all cluster state. RBAC: Role-based access control, the permission system in Kubernetes. KMS: A key management service used to encrypt data.
+
+**What you see.** A security review finds database passwords readable by many people. Anyone with get on secrets can print them. A backup of etcd contains every secret in plain form. A leaked kubeconfig exposes all credentials.
+
+**Why it happens.** A Secret object stores its values as base64, which is an encoding, not encryption. By default it sits unencrypted in etcd and in etcd backups. RBAC decides who can read it, and broad roles often include secrets. Secrets are also exposed through environment variables in logs and crash dumps, and through anyone who can exec into the pod.
+
+**How to confirm it.** Audit RBAC for get, list and watch on secrets. Check whether encryption at rest is configured for etcd. Look for secrets in Git, in Helm values and in logs. Review who can create pods in a namespace, since they can mount its secrets.
+
+**Going deeper (advanced).** Encryption at rest for etcd uses an EncryptionConfiguration, and managed services offer KMS-backed envelope encryption. RBAC verbs get, list and watch on secrets all reveal values, and the ability to create pods in a namespace lets someone mount its secrets. Environment variables leak into logs, crash dumps and process listings, so mount files where possible. External secret managers, the Secrets Store CSI driver or an operator that syncs from a vault give central rotation and audit. Workload identity avoids static credentials entirely. Audit who reads secrets and alert on unusual reads.
+
+**Fix now.** Rotate any exposed secret. Tighten roles that can read secrets. Turn on encryption at rest, or use a managed control plane option with a KMS key.
+
+**Fix for good.** Use an external secret store such as a cloud secret manager or Vault with a sync operator or CSI driver. Enable etcd encryption with KMS. Prefer short-lived credentials and workload identity over static passwords. Mount secrets as files, not env vars. Keep RBAC least-privilege and audit reads.
+
+**Trade-offs.** External secret stores add a dependency at pod start and more moving parts. They bring rotation, audit and central control, which is usually worth it.
+
+> **Say it in an interview.** Base64 is not encryption. I limit who can read secrets with RBAC, encrypt etcd with KMS, keep real secrets in an external store and prefer short-lived credentials.
+
 ---
 
 ## Famous public incidents
@@ -4361,6 +4856,132 @@ Sources: <https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-
 > **Say it in an interview.** Destructive actions need typed inputs, dry runs, a second approver and a soft-delete period. I also test restoring at scale, since that is what decides the outage length.
 
 Sources: <https://www.atlassian.com/engineering/post-incident-review-april-2022-outage>
+
+<a id="famous-reddit-pi-day"></a>
+### Reddit 2023: a Kubernetes upgrade removed a node label the network depended on
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A minor Kubernetes version upgrade on a core cluster. | A hidden dependency on a label that the new version removed, and no rehearsal that covered it. | Upgrades are changes with removals. Test the upgrade, not just the app. |
+
+**In plain words.** Kubernetes releases new versions that sometimes remove old names and settings. In March 2023 Reddit upgraded one of its main clusters. The new version removed an old label name from nodes. Reddit's network setup used that label to find certain nodes, so after the upgrade it found none. Pods lost the routes between them and the site went down for hours.
+
+**Step by step.**
+
+1. Reddit plans an upgrade of a major cluster from Kubernetes 1.23 to 1.24.
+2. The new version removes the old master label from nodes, in favour of control-plane.
+3. The network plugin used route reflectors chosen by that old label.
+4. After the upgrade the selection matched nothing.
+5. Routes between pods disappeared and the pod network broke.
+6. Large parts of the site stopped working.
+7. Engineers worked through the cause and restored the network setup.
+8. Service returned after about 314 minutes and Reddit published a write-up.
+
+**Key terms.** Node label: A key and value tag on a node, used to select it. CNI: Container Network Interface, the plugin that sets up pod networking. Route reflector: A component that spreads network routes to many peers. Deprecation: A warning that a feature will be removed in a later version.
+
+**What you see.** After a routine Kubernetes version upgrade on a large production cluster, pod networking breaks. The site goes down for hours. The upgrade finished without errors.
+
+**Why it happens.** Per Reddit's own engineering write-up, they upgraded one of their most important clusters from Kubernetes 1.23 to 1.24. That release removed the old master node label, in favour of control-plane. Their network plugin used route reflectors that were selected by the old label, so after the upgrade nothing matched. The pod network lost its routes. The outage lasted 314 minutes. Details beyond this are best read in the original post.
+
+**How to confirm it.** A sudden loss of pod-to-pod and pod-to-service traffic right after a control plane upgrade. Network plugin route or peer status showing no peers. Release notes for the new Kubernetes version listing removed labels, flags or APIs.
+
+**Going deeper (advanced).** The published account shows how a hidden dependency can sit outside the thing you are upgrading. Components such as network plugins, schedulers and policy tools often select nodes by labels, taints or annotations. When a Kubernetes release deprecates and then removes a name, anything that still uses it breaks without a warning in your own manifests. Read the changelog for removals, search your clusters and manifests for the old names, and rehearse the exact upgrade on a clone or on a lower-risk cluster. Keep a rollback or rebuild plan and a bake period before upgrading the next cluster. Watch deprecation warnings in the API server audit and metrics.
+
+**Fix now.** Restore the label or selector that the network plugin needs, then confirm routes return and traffic flows. Pause further upgrades until it is stable.
+
+**Fix for good.** Read the release notes for removals and deprecations and test the exact upgrade on a clone of production. Check anything that selects nodes by label. Upgrade a lower-risk cluster first and bake. Keep a tested rollback or rebuild path. Watch for deprecation warnings before they become removals.
+
+**Trade-offs.** A full production-like rehearsal costs time and money. It is cheaper than a multi-hour outage on the biggest cluster.
+
+> **Say it in an interview.** Upgrades remove things. I read the removals, rehearse the exact upgrade on a production-like cluster, and upgrade a smaller cluster first with a rollback plan.
+
+Sources: <https://www.reddit.com/r/RedditEng/comments/11xx5o0/>
+
+<a id="famous-openai-telemetry"></a>
+### OpenAI 2024: a new monitoring service overloaded the Kubernetes control plane
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A rollout of a new telemetry service to every cluster. | A component with heavy API usage reached production scale for the first time everywhere at once, and the data plane depended on the control plane. | Anything that talks to the API server at scale is a load test on it. Stage it and protect the control plane. |
+
+**In plain words.** A new monitoring tool was rolled out to many clusters. It asked the Kubernetes control plane for a lot of information from every node at once. The control plane is the brain that manages the cluster, and it became overloaded. Names for services could no longer be looked up reliably, so many services failed. Fixing it was slow because the tools to fix it also needed the overloaded brain.
+
+**Step by step.**
+
+1. A new telemetry service is deployed and passes checks in a test cluster.
+2. It is rolled out to production clusters.
+3. On a very large number of nodes it makes expensive calls to the Kubernetes API.
+4. The API servers become overloaded and stop responding well.
+5. Service discovery depends on the control plane, so lookups start to fail.
+6. DNS caching hides the problem for a short time, then caches expire.
+7. Services fail across many clusters and engineers cannot easily reach the control plane to remove the new service.
+8. After several hours the service is removed and recovery completes.
+
+**Key terms.** Control plane: The part of Kubernetes that manages the cluster. Data plane: The part that actually carries user traffic. Telemetry: Metrics, logs and traces collected from systems. API Priority and Fairness: A feature that stops one client from using all the API server capacity.
+
+**What you see.** Services across many clusters degrade or fail at once. At first only some lookups fail. Fixing it is hard because the tools used to change the cluster depend on the same control plane.
+
+**Why it happens.** According to OpenAI's public write-up, a newly deployed telemetry service made expensive requests to the Kubernetes API on a very large number of nodes at once. That overloaded the API servers. Service discovery depended on the control plane, and DNS caching hid the problem for a short while, so by the time caches expired the damage had spread. Engineers also struggled to remove the service because they needed the control plane to do it. The write-up lists decoupling and break-glass access as follow-ups.
+
+**How to confirm it.** API server latency and error rate rising right after a new component rolls out. A new client with very high request volume in the audit log. DNS failures that start some minutes after the change because caches expire.
+
+**Going deeper (advanced).** The published account describes a control plane overload that spread to the data plane through DNS. Two lessons stand out. First, a component that talks to the API server from every node has a cost that grows with fleet size and may only appear at full scale, so stage the rollout and watch API server latency and request rate. Second, the data plane should keep working when the control plane is sick, so avoid making service discovery depend on live API calls. Use API Priority and Fairness to limit a noisy client, prepare a break-glass path to operate and fix the cluster without the normal route, and prefer slow rollouts with automatic halts for infrastructure agents.
+
+**Fix now.** Stop the rollout and remove the offending service. Scale out or restrict the control plane. Use a break-glass path to reach the cluster if the normal one is blocked.
+
+**Fix for good.** Roll new components out in stages and watch control-plane load. Test at production scale, because the problem may only appear with many nodes. Use API Priority and Fairness to limit clients. Keep data-plane traffic and DNS independent of the API server where possible. Prepare a break-glass way to operate without the control plane.
+
+**Trade-offs.** Staged rollouts slow the arrival of useful tooling. Decoupling the data plane from the control plane adds design work, and it is what keeps a control plane problem from becoming a total outage.
+
+> **Say it in an interview.** A monitoring change can take down what it monitors. I roll out in stages, test at scale, protect the control plane with limits and keep the data plane working without it.
+
+Sources: <https://status.openai.com/incidents/ctrsv3lwd797>
+
+<a id="famous-datadog-systemd"></a>
+### Datadog 2023: an automatic OS update deleted the network routes on many nodes
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| An automatic security update across the whole fleet within one hour. | Two components both managed network routes, and updates reached every node at once with no staging. | Unattended updates are deployments. Stage them like any other change. |
+
+**In plain words.** Computers install security updates automatically. In March 2023 an automatic update ran across a huge fleet at almost the same time. It restarted a system service that manages the network, and that service deleted network routes added by the container networking plugin. Machines that had been running for a while lost connectivity. Freshly started machines were fine, so tests missed it.
+
+**Step by step.**
+
+1. A security update for systemd is released and the fleet installs it automatically.
+2. The update lands on many machines within about an hour.
+3. Systemd-networkd restarts as part of the update.
+4. On start it removes routes and rules it does not recognise.
+5. That includes routes added by the container networking plugin.
+6. Running nodes lose pod and node connectivity in several regions.
+7. Newly booted nodes work because the order of startup is different.
+8. Engineers stop the update channel, restore networking and publish a post-mortem.
+
+**Key terms.** systemd-networkd: A Linux service that configures network settings. Unattended upgrade: An update that installs itself without a person. Immutable node: A node that is replaced with a new image instead of patched. Ring deployment: Rolling a change out in stages from small to large groups.
+
+**What you see.** Within an hour, a large number of nodes in several regions lose network connectivity. Fresh and rebooted nodes look fine. The platform degrades in many places at once.
+
+**Why it happens.** Datadog's public post-mortem says an automatic security update of systemd ran at about the same time across many machines. Restarting systemd-networkd removed network routes that the container networking plugin had added, because it cleans up rules it does not own. A fresh boot did not show the problem, since networkd starts before the plugin adds its routes. That is why the issue stayed hidden in testing and then hit many nodes at once.
+
+**How to confirm it.** A wave of nodes losing connectivity in a short window, correlated with an unattended upgrade or package change. Missing routes or rules on affected nodes. Nodes that were rebooted recently are healthy while long-running ones are not.
+
+**Going deeper (advanced).** The published account shows an ordering bug that only appears on machines that have been running for a while. At boot, the network manager starts before the plugin adds routes. On a live restart, the manager comes up after the plugin has already installed them and removes them. Testing on fresh machines therefore passes. The lessons are to treat unattended OS updates as fleet-wide deployments with rings and health checks, to prefer replacing nodes with a new tested image over patching in place, to configure the network manager to leave routes owned by other components alone, and to test updates on aged machines. Track the first failures quickly and stop the rollout.
+
+**Fix now.** Restore the routes by restarting the network plugin or the nodes. Stop the update from running on the rest of the fleet.
+
+**Fix for good.** Do not let unattended upgrades change running production nodes all at once. Roll OS updates through rings with health checks. Prefer replacing nodes with a new image over patching in place. Configure the network manager so it does not touch routes owned by another component. Test updates on long-running nodes, not only fresh ones.
+
+**Trade-offs.** Immutable node replacement is slower and costs more than in-place patches. It makes every node the same and makes updates testable.
+
+> **Say it in an interview.** An automatic update is a fleet-wide change with no canary. I replace nodes with tested images in rings and test on aged nodes, not only fresh ones.
+
+Sources: <https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/>
 
 ---
 

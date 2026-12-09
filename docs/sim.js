@@ -53,6 +53,13 @@ export const FAULT_TABLE = {
   bloatedTxn:      { fix: "txnTimeout",    dbExtra: 300 },
   chattyHybrid:    { fix: "batchCalls",    latAdd: 550 },
   storeOffline:    { fix: "offlineMode",   fail: 0.3 },
+  svcSelector:     { fix: "fixSelectors",  fail: 0.5 },
+  netpolDns:       { fix: "allowDns",      fail: 0.8 },
+  webhookDown:     { fix: "webhookPolicy", fail: 0.3 },
+  staleConfig:     { fix: "reloadConfig",  fail: 0.18 },
+  slowEviction:    { fix: "fastEviction",  fail: 0.25 },
+  noRequests:      { fix: "setRequests",   capMul: 0.8 },
+  latestTag:       { fix: "pinImages",     fail: 0.12 },
 };
 
 // Mitigations. All off by default. A scenario sets some of these as its fix.
@@ -67,7 +74,7 @@ export const CONTROLS = {
   certRenew: false, readYourWrites: false, failOpen: false, memFix: false,
   fencing: false, oobAccess: false, deployVerify: false, shardSplit: false, backpressure: false,
   imageCache: false, meshFix: false, jitterBackoff: false, hotKeyFix: false, tlsResume: false, jobIsolate: false, safeInit: false, standbySync: false,
-  connReuse: false, mssClamp: false, timeoutOrder: false, batchQueries: false, eventVersions: false, idempotency: false, asyncLogging: false, shallowHealth: false, noErrorCache: false, cacheKeyFix: false, reservations: false, singlePricing: false, pinDeps: false, testDarkPaths: false, bigIds: false, txnTimeout: false, batchCalls: false, offlineMode: false,
+  connReuse: false, mssClamp: false, timeoutOrder: false, batchQueries: false, eventVersions: false, idempotency: false, asyncLogging: false, shallowHealth: false, noErrorCache: false, cacheKeyFix: false, reservations: false, singlePricing: false, pinDeps: false, testDarkPaths: false, bigIds: false, txnTimeout: false, batchCalls: false, offlineMode: false, fixSelectors: false, allowDns: false, webhookPolicy: false, reloadConfig: false, fastEviction: false, setRequests: false, pinImages: false,
 };
 
 export function createState(cfg = {}) {
