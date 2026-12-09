@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Resilience Lab</title>
 <meta name="description" content="Learn real SRE incidents: why they happen, root causes, fixes, trade-offs and lessons. Replay them, solve them in a quiz, or break things in a sandbox.">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=12">
 </head><body>
 <header class="top"><div class="in">
   <div class="logo"><i>R</i> Resilience Lab</div>
@@ -17,7 +17,7 @@
       <div class="kpis" id="kpis"></div>
       <div class="legend"><span><span class="badge run">Runnable</span> simulated, with live charts, an incident clock and a fix you can apply</span><span><span class="badge exp">Explained</span> deep-dive write-up</span><span><span class="badge fam">Public incident</span> based on published post-mortems</span></div>
     </div>
-    <div class="tools"><input id="q" type="search" placeholder="Search scenarios (try: retry, cache, DNS, Kafka)"><div class="pills" id="types"></div></div>
+    <div class="tools"><input id="q" type="search" placeholder="Search: retry, cache, DNS, queue"><div class="pills" id="types"></div></div>
     <div class="pills" id="cats" style="margin-bottom:14px"></div>
     <div class="grid" id="grid"></div>
   </section>
@@ -82,5 +82,5 @@
     <div class="log"></div>
   </div>
 </template>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=12"></script>
 </body></html>

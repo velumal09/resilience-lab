@@ -1,5 +1,5 @@
-import { createState, step, applyFault, run, CONTROLS } from "./sim.js?v=8";
-import { SCENARIOS, CATEGORIES } from "./scenarios.js?v=8";
+import { createState, step, applyFault, run, CONTROLS } from "./sim.js?v=12";
+import { SCENARIOS, CATEGORIES } from "./scenarios.js?v=12";
 
 const $ = (id) => document.getElementById(id);
 const cmp = { "<": (a, b) => a < b, ">": (a, b) => a > b };
@@ -200,10 +200,17 @@ function buildChips(host, infoId, state, onToggle, locked = {}) {
   }
 }
 const sec = (icon, h, t, open = true) => `<details class="sec" ${open ? "open" : ""}><summary>${icon} ${h}</summary><div class="body"><p>${t}</p></div></details>`;
+function levelsTop(sc) {
+  const terms = (sc.terms || []).map(([t, d]) => `<li><b>${esc(String(t))}</b> ${esc(String(d))}</li>`).join("");
+  const basics = sc.basics ? `<details class="sec lvl" open><summary>🌱 In plain words <span class="lv">Beginner</span></summary><div class="body"><p>${esc(String(sc.basics))}</p>${terms ? `<ul class="terms">${terms}</ul>` : ""}</div></details>` : "";
+  const steps = sc.steps && sc.steps.length ? `<details class="sec lvl" open><summary>🪜 Step by step: how it unfolds <span class="lv">All levels</span></summary><div class="body"><ol class="steps">${sc.steps.map((x) => `<li>${esc(String(x))}</li>`).join("")}</ol></div></details>` : "";
+  return basics + steps;
+}
+const levelsBottom = (sc) => (sc.advanced ? `<details class="sec lvl" open><summary>🧠 Going deeper <span class="lv">Advanced</span></summary><div class="body"><p>${esc(String(sc.advanced))}</p></div></details>` : "");
 function sectionsHtml(sc) {
-  return sec("👀", "What you see", sc.symptom) + sec("🔬", "Why it happens (the mechanics)", sc.why) + sec("🔎", "How to confirm it", sc.detect) +
+  return levelsTop(sc) + sec("👀", "What you see", sc.symptom) + sec("🔬", "Why it happens (the mechanics)", sc.why) + sec("🔎", "How to confirm it", sc.detect) +
     sec("🧯", "Fix now", sc.fixNow) + sec("🏗️", "Fix for good", sc.fixLong) + sec("⚖️", "Trade-offs", sc.tradeoff) +
-    `<details class="sec" open><summary>🎤 Say it in an interview</summary><div class="body"><p class="say">${sc.talk}</p></div></details>` +
+    levelsBottom(sc) + `<details class="sec" open><summary>🎤 Say it in an interview</summary><div class="body"><p class="say">${sc.talk}</p></div></details>` +
     (sc.sources ? `<p class="src">Sources: ${sc.sources.map((u) => `<a href="${u}" target="_blank" rel="noopener">${u.replace("https://", "")}</a>`).join(", ")}</p>` : "");
 }
 const factsHtml = (sc) => `<div class="facts"><div class="fact t"><h4>⚡ Trigger</h4><p>${sc.trigger}</p></div><div class="fact r"><h4>🌱 Underlying root cause</h4><p>${sc.rootCause}</p></div><div class="fact l"><h4>🎓 Lesson learned</h4><p>${sc.lesson}</p></div></div>`;

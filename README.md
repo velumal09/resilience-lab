@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml)
 
-**Learn SRE by breaking things.** 112 real incident scenarios and concepts explained in depth, 56 of them runnable with live charts. For each one you get what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer.
+**Learn SRE by breaking things.** 112 real incident scenarios and concepts explained in depth, 56 of them runnable with live charts. For each one you get what you see, a plain-words explanation for beginners, a numbered step-by-step timeline, a glossary, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer.
 
 **[Open the live lab](https://velumal09.github.io/resilience-lab/)** or read everything in [SCENARIOS.md](SCENARIOS.md).
 

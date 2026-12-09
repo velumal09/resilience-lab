@@ -14,7 +14,8 @@ for (const c of CATEGORIES) {
     md += `\n<a id="${s.id}"></a>\n### ${s.title}\n\n`;
     md += `*${s.sim ? "Runnable" : "Explained"}.*${s.sim ? ` Failure: ${s.sim.breakLabel}. Fix: ${s.sim.fixLabel}.` : ""}\n\n`;
     md += `| Trigger | Underlying root cause | Lesson learned |\n|---|---|---|\n| ${s.trigger} | ${s.rootCause} | ${s.lesson} |\n\n`;
-    md += `**What you see.** ${s.symptom}\n\n**Why it happens.** ${s.why}\n\n**How to confirm it.** ${s.detect}\n\n`;
+    md += `**In plain words.** ${s.basics}\n\n**Step by step.**\n\n${s.steps.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\n**Key terms.** ${s.terms.map(([t, d]) => `${t}: ${d}`).join(" ")}\n\n`;
+    md += `**What you see.** ${s.symptom}\n\n**Why it happens.** ${s.why}\n\n**How to confirm it.** ${s.detect}\n\n**Going deeper (advanced).** ${s.advanced}\n\n`;
     md += `**Fix now.** ${s.fixNow}\n\n**Fix for good.** ${s.fixLong}\n\n**Trade-offs.** ${s.tradeoff}\n\n> **Say it in an interview.** ${s.talk}\n`;
     if (s.sources) md += `\nSources: ${s.sources.map((u) => `<${u}>`).join(", ")}\n`;
   }
