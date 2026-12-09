@@ -2,7 +2,7 @@
 
 Generated from `docs/scenarios.js` and `docs/insights.js`. Run `npm run docs` to refresh.
 
-127 scenarios in 11 topics. **63 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **64 are explained** as deep-dive write-ups.
+138 scenarios in 11 topics. **66 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **72 are explained** as deep-dive write-ups.
 
 Every scenario answers the same questions: what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer. Running example: an e-commerce shipping API that calls carrier APIs.
 
@@ -29,6 +29,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Compute and scaling | [A node dies and its pods take minutes to move](#node-notready-slow-eviction) | Runnable |
 | Compute and scaling | [No resource requests: the node is overcommitted and pods get evicted](#no-requests-limits-overcommit) | Runnable |
 | Compute and scaling | [A StatefulSet pod is stuck because its disk lives in another zone](#statefulset-volume-zone-stuck) | Explained |
+| Compute and scaling | [Under pressure the important pods are evicted along with the batch jobs](#priority-class-eviction) | Explained |
+| Compute and scaling | [Spot capacity is reclaimed in a wave and nothing can replace it](#spot-interruption-wave) | Explained |
 | Networking | [DNS amplification overloads CoreDNS](#dns-amplification) | Runnable |
 | Networking | [NAT and ephemeral port exhaustion on outbound calls](#nat-exhaustion) | Runnable |
 | Networking | [An availability zone goes away](#az-loss) | Runnable |
@@ -101,6 +103,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Releases and change | [The :latest tag means different nodes run different code](#latest-tag-drift) | Runnable |
 | Releases and change | [A hotfix with kubectl is silently reverted by GitOps](#gitops-hotfix-reverted) | Explained |
 | Releases and change | [Ten clusters, ten slightly different configurations](#multi-cluster-rollout-drift) | Explained |
+| Releases and change | [An expired registry token blocks every new pod](#pull-secret-expiry) | Runnable |
+| Releases and change | [The app starts before its sidecar proxy and the first calls fail](#sidecar-startup-race) | Runnable |
 | Operations | [Alert fatigue: the page that matters is ignored](#alert-fatigue) | Explained |
 | Operations | [Backups exist but the restore has never been tested](#untested-restore) | Explained |
 | Operations | [A secret rotation breaks production](#secret-rotation) | Explained |
@@ -122,6 +126,9 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Operations | [One outage creates four hundred tickets](#alert-ticket-storm) | Explained |
 | Operations | [An operator reconciles in a hot loop and hammers the API server](#operator-reconcile-hotloop) | Explained |
 | Operations | [Kubernetes Secrets are only base64, and many people can read them](#k8s-secrets-not-encrypted) | Explained |
+| Operations | [etcd runs out of space and the whole cluster goes read-only](#etcd-space-exceeded) | Runnable |
+| Operations | [The cluster's own certificates expire and the API goes dark](#control-plane-cert-expiry) | Explained |
+| Operations | [The Job never finishes because its sidecar never stops](#job-stuck-sidecar-running) | Explained |
 | Famous public incidents | [Facebook 2021: the tools to fix the outage depended on the network that was down](#famous-facebook-bgp) | Runnable |
 | Famous public incidents | [Knight Capital 2012: one of eight servers kept the old code](#famous-knight-capital) | Runnable |
 | Famous public incidents | [CrowdStrike 2024: a content update crashed millions of machines](#famous-crowdstrike) | Explained |
@@ -133,6 +140,10 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Famous public incidents | [Reddit 2023: a Kubernetes upgrade removed a node label the network depended on](#famous-reddit-pi-day) | Explained |
 | Famous public incidents | [OpenAI 2024: a new monitoring service overloaded the Kubernetes control plane](#famous-openai-telemetry) | Explained |
 | Famous public incidents | [Datadog 2023: an automatic OS update deleted the network routes on many nodes](#famous-datadog-systemd) | Explained |
+| Famous public incidents | [AWS 2025: a race in DNS automation left DynamoDB with an empty address](#famous-aws-dynamodb-dns-2025) | Explained |
+| Famous public incidents | [Cloudflare 2025: a database permissions change doubled a file and crashed the proxy](#famous-cloudflare-bot-file-2025) | Explained |
+| Famous public incidents | [Google Cloud 2025: a policy record with blank fields crashed a service worldwide](#famous-gcp-service-control-2025) | Explained |
+| Famous public incidents | [Azure Front Door 2025: a bad configuration change bypassed the safety checks](#famous-azure-front-door-2025) | Explained |
 | Incident response method | [The first 15 minutes of a major incident](#ic-first-15) | Explained |
 | Incident response method | [Triage method: the service is slow, now what?](#latency-triage) | Explained |
 | Incident response method | [Planning for a big launch or peak season](#capacity-launch) | Explained |
@@ -817,6 +828,86 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Zonal disks are fast and cheap but tie a pod to a zone. Replicated storage across zones is more flexible but slower and costs more.
 
 > **Say it in an interview.** A StatefulSet pod is tied to its disk and a disk is tied to a zone. I keep capacity in every zone, bind volumes late and rely on replication, not on one disk.
+
+<a id="priority-class-eviction"></a>
+### Under pressure the important pods are evicted along with the batch jobs
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A resource shortage, such as a node loss or a traffic surge. | Every workload had the same default priority, so no one decided who loses. | Decide in advance what gets sacrificed first. Otherwise the cluster decides for you. |
+
+**In plain words.** When a cluster runs short of room, something has to give. If every pod has the same importance, Kubernetes has no way to know that the payment service matters more than a nightly report. A PriorityClass is a label that says how important a pod is. With priorities, the cluster removes the least important work first and protects the most important.
+
+**Step by step.**
+
+1. A cluster runs a mix of critical services and batch jobs, all with the default priority.
+2. A node fails or traffic grows and resources run short.
+3. New critical pods cannot be placed because the room is taken.
+4. Nothing allows them to push out the low-value jobs.
+5. Some critical pods are evicted under node pressure along with batch pods.
+6. Customers feel the effect while low-value work keeps running.
+7. The team defines priority classes and assigns them.
+8. In the next shortage the batch jobs give way first.
+
+**Key terms.** PriorityClass: An object that gives pods a rank of importance. Preemption: Removing a lower-priority pod to make room for a higher-priority one. Node pressure eviction: The kubelet removing pods when the node is short of a resource. Headroom: Spare capacity kept free for surges and failures.
+
+**What you see.** A cluster runs short of memory or room. The payment service and a batch report job both lose pods, or the critical pods sit Pending while low-value jobs keep running. Nobody chose who should lose out.
+
+**Why it happens.** Without priorities the scheduler and the kubelet have no idea what matters most. When resources run short, eviction order follows resource use and quality of service, not business value. New critical pods may wait behind existing low-value pods because nothing allows them to take space. A PriorityClass gives each pod a rank, so important pods can preempt less important ones.
+
+**How to confirm it.** Evicted or Pending critical pods while batch workloads keep running. Pod priority shown as zero for everything. Scheduler events mentioning insufficient resources. A post-incident review that cannot say why one workload lost.
+
+**Going deeper (advanced).** Pod priority is an integer from a PriorityClass. The scheduler preempts lower-priority pods to place a higher-priority pending pod. The kubelet's node pressure eviction uses quality of service and usage relative to requests, not priority alone, so set requests properly as well. Built-in classes system-cluster-critical and system-node-critical are for platform components. Keep the number of classes small and do not give most workloads a high value, because that makes the ranking meaningless. Make preempted work safe to restart, and keep a little headroom so preemption is the exception.
+
+**Fix now.** Scale down or pause the low-value workloads to free room. Add capacity. Give the critical pods a higher priority and let preemption work.
+
+**Fix for good.** Define a few PriorityClasses such as critical, default and batch. Use system-cluster-critical only for platform components. Set requests so pods have a proper quality of service. Keep headroom. Avoid giving everything a high priority, since that cancels the effect.
+
+**Trade-offs.** Preemption protects important work and can kill lower-priority jobs mid-run. Make batch work restartable.
+
+> **Say it in an interview.** Under pressure Kubernetes needs a ranking. I define a small set of priority classes, protect critical services with them and make batch work easy to restart.
+
+<a id="spot-interruption-wave"></a>
+### Spot capacity is reclaimed in a wave and nothing can replace it
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| The provider reclaims spot capacity in one pool. | The fleet depended on one cheap capacity pool with no fallback. | Cheap capacity is conditional capacity. Design for it to disappear. |
+
+**In plain words.** Cloud providers sell spare machines cheaply as spot or preemptible instances. The catch is that they can take them back with very little warning. If your whole cluster runs on spot machines of one type, a single reclaim event can remove most of it at once, and the replacements may not be available. The cheap price becomes an outage.
+
+**Step by step.**
+
+1. A cluster runs most of its nodes on spot machines of one instance type.
+2. The provider needs capacity back and sends interruption notices.
+3. A large share of nodes terminate within a few minutes.
+4. Pods on those nodes are evicted and need new homes.
+5. The autoscaler asks for new machines of the same type.
+6. The provider has no spare capacity of that type, so launches fail.
+7. Pods stay Pending and the service runs on a fraction of its capacity.
+8. The team adds on-demand nodes, more instance types and more zones.
+
+**Key terms.** Spot instance: A discounted machine the provider can reclaim at short notice. Interruption notice: A warning that a machine is about to be taken back. Instance type: A specific machine size and family. On-demand: A machine that you keep until you release it, at the regular price.
+
+**What you see.** A large share of nodes disappear within minutes. Pods go Pending because the autoscaler cannot find replacement machines of the same type. The service runs on a fraction of its capacity until capacity returns.
+
+**Why it happens.** Spot or preemptible machines are cheap because the provider can take them back, usually with only a couple of minutes of warning. If the whole fleet is spot, and uses one instance type in one zone, a reclaim event can remove most of it at once. Everyone else is bidding for the same replacement capacity, so the autoscaler may fail to launch new nodes. The savings turn into an outage.
+
+**How to confirm it.** A burst of node terminations with the spot interruption reason. Autoscaler logs showing insufficient capacity for the requested instance type. A sudden drop in ready nodes and a growing list of Pending pods. Capacity and price warnings from the provider.
+
+**Going deeper (advanced).** Most providers give a short warning, for example two minutes on AWS, which is enough for a drain but not for slow shutdowns. Capacity pools are per instance type and zone, so diversity across many types and zones reduces the chance of losing everything together. Allocation strategies that favour capacity over lowest price lower interruption risk. Keep a baseline of on-demand nodes for critical and stateful pods, set PodDisruptionBudgets, and handle the termination notice with a drain. Use node taints so only tolerant workloads land on spot.
+
+**Fix now.** Add on-demand capacity so critical pods can land. Allow more instance types and zones in the node group. Scale down non-critical work.
+
+**Fix for good.** Keep a baseline of on-demand nodes for critical services and use spot for the flexible rest. Use many instance types and zones. Handle the termination notice with a drain. Use PodDisruptionBudgets and topology spread. Keep stateful and singleton pods off spot nodes.
+
+**Trade-offs.** Spot can cut compute cost a lot. Each guard against reclaim, such as on-demand baseline and diversity, reduces the saving. Choose the mix with the business.
+
+> **Say it in an interview.** Spot is a discount with a termination clause. I keep a baseline on on-demand, spread across many instance types and zones, and drain on the notice.
 
 ---
 
@@ -3695,6 +3786,86 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** A fleet should be cattle. I build clusters from one definition, roll changes through rings, detect drift and limit version skew.
 
+<a id="pull-secret-expiry"></a>
+### An expired registry token blocks every new pod
+
+*Runnable.* Failure: The image pull credential expires and new pods cannot pull images. Fix: Rotate it and move to short-lived, automatically refreshed credentials.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A credential reaches its expiry date. | A shared, static credential tied to a person or a date, with no owner or alert. | Anything that expires needs an owner and an alert. Running pods hide the problem until the next change. |
+
+**In plain words.** To start a pod, a node downloads the container image from a registry. Private registries need a password or token, and Kubernetes stores it in a pull secret. If that token has an expiry date, it stops working on that date. Pods that are already running do not need it again, so nothing seems wrong. The failure shows up the next time any pod starts.
+
+**Step by step.**
+
+1. A team creates a pull secret from a token that has an expiry date.
+2. Pods run happily for weeks and months.
+3. The token expires and nobody is told.
+4. Running pods are unaffected because they already hold their image.
+5. A deploy, a node replacement or an autoscale event starts a new pod.
+6. The node cannot pull the image and the pod enters ImagePullBackOff.
+7. Every new pod fails the same way, so capacity and releases are blocked.
+8. The team rotates the credential and moves to short-lived automatic credentials.
+
+**Key terms.** Registry: A server that stores container images. imagePullSecret: A Kubernetes secret that holds registry credentials. ImagePullBackOff: A pod state meaning the image cannot be downloaded and Kubernetes is waiting before it retries. Workload identity: A way for pods to prove who they are without stored passwords.
+
+**What you see.** Everything looks fine until pods restart or nodes are replaced. Then new pods stay in ImagePullBackOff with an unauthorized error. Pods that were already running are healthy, so the damage grows slowly as pods churn.
+
+**Why it happens.** Many clusters pull private images using a Secret that holds a registry username and token. If that token belongs to a person or has an expiry date, it silently stops working. Running pods already have their image, so nothing breaks at first. Every new pod, node replacement, autoscale or rollout then fails to pull, and the outage appears during the next scale-up or deploy.
+
+**How to confirm it.** ImagePullBackOff or ErrImagePull events with 401 or unauthorized. The same failure for every namespace that uses the secret. The registry audit log showing denied pulls. A calendar of token expiry dates that nobody owns.
+
+**Going deeper (advanced).** Image pulls are done by the kubelet on each node, using the imagePullSecrets of the pod or its service account. Node-level credential providers and cloud workload identity can fetch short-lived tokens without a stored secret. Static tokens tied to a person break when that person leaves. Failures are slow to appear because they follow pod churn, so test by replacing a node on purpose or pulling an image on a fresh node. Mirror critical images in a second registry and keep base images cached on nodes. Track credential expiry in one inventory and alert well ahead.
+
+**Fix now.** Create a new credential and update the pull secret in every namespace. Restart or delete the stuck pods so they retry. Check that new nodes can pull too.
+
+**Fix for good.** Do not use personal access tokens for pull secrets. Use cloud workload identity or node roles, or a credential provider that issues short-lived tokens and refreshes them. Track expiry dates and alert 30 days ahead. Mirror critical images so one registry problem is not a full outage. Test a node replacement regularly.
+
+**Trade-offs.** Short-lived credentials need an automated refresher, which is another component to run. They remove a silent date-based failure and reduce the damage of a leaked token.
+
+> **Say it in an interview.** A static token with an expiry date is a time bomb that only goes off on the next scale-up. I use workload identity or auto-refreshed credentials and alert on expiry.
+
+<a id="sidecar-startup-race"></a>
+### The app starts before its sidecar proxy and the first calls fail
+
+*Runnable.* Failure: The app container starts before the proxy sidecar is ready. Fix: Hold the app until the sidecar is ready and use native sidecar support.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Every pod start, scale-up and rollout. | The app assumed the network was ready the moment it started. | Start-up and shut-down order are part of the design, not an accident. |
+
+**In plain words.** A sidecar is a helper container that runs next to your app in the same pod. A common helper is a proxy that handles the network. Containers in a pod can start at the same time. If your app tries to call another service before its helper is ready, the call fails. It is like a driver starting to drive before the seat belt is fastened and the road is open.
+
+**Step by step.**
+
+1. A pod starts with an app container and a proxy sidecar.
+2. Both containers start at nearly the same time.
+3. The app is ready first and makes its first outbound calls.
+4. The proxy has not loaded its configuration, so the calls fail.
+5. The app logs connection refused or timeouts for a few seconds.
+6. The proxy becomes ready and traffic starts to work.
+7. This repeats on every pod start, scale-up and rollout.
+8. The team makes the app wait for the sidecar and adds retries.
+
+**Key terms.** Sidecar: A helper container that runs in the same pod as the app. Init container: A container that runs to completion before the app containers start. Lifecycle hook: A command Kubernetes runs when a container starts or stops. Service mesh: A layer of proxies that manage traffic between services.
+
+**What you see.** Each time pods start, the first seconds produce connection refused or timeout errors on outbound calls. The pod then settles and works. Jobs that start and call another service immediately fail on their first attempt. The pattern repeats on every deploy.
+
+**Why it happens.** A service mesh or logging agent often runs as a sidecar container in the same pod. Containers in a pod can start at the same time with no guaranteed order. If the app makes network calls before the proxy has its configuration, traffic is blocked or dropped. The same problem happens at shutdown if the proxy exits before the app finishes its last requests.
+
+**How to confirm it.** Errors that cluster in the first seconds after pod start. Logs showing the app ready before the proxy. A rise in failures during every rollout. Jobs that fail only on the first try.
+
+**Going deeper (advanced).** Kubernetes does not guarantee start order between normal containers, though init containers run first and in order. Native sidecar containers, available in newer versions, are init containers with restartPolicy Always, which start before the app and stop after it. Before that, teams used a postStart hook or a wait script. At shutdown the same race can reverse, with the proxy exiting while the app still has requests in flight, so use a preStop delay and drain. Add retries with backoff for early calls and test cold starts under load. Watch error rates in the first seconds after pod start.
+
+**Fix now.** Add a startup delay or a wait for the proxy to be ready before the app starts its work. Add retries for early calls.
+
+**Fix for good.** Use native sidecar support in newer Kubernetes versions, which starts the sidecar first and keeps it until the app stops. Otherwise use a lifecycle hook or a startup check that waits for the proxy. Make early calls retry with backoff. Test cold starts and shutdowns under load.
+
+**Trade-offs.** Waiting for the sidecar makes pods slower to start. It is a small, predictable delay compared with a burst of failed requests on every deploy.
+
+> **Say it in an interview.** Containers in a pod do not start in a fixed order. I make the app wait for its sidecar, use native sidecar support where it exists, and add retries for early calls.
+
 ---
 
 ## Operations
@@ -4520,6 +4691,126 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** Base64 is not encryption. I limit who can read secrets with RBAC, encrypt etcd with KMS, keep real secrets in an external store and prefer short-lived credentials.
 
+<a id="etcd-space-exceeded"></a>
+### etcd runs out of space and the whole cluster goes read-only
+
+*Runnable.* Failure: etcd hits its size limit and rejects every write. Fix: Compact, defragment, clear the alarm and add automatic compaction.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A controller or workload that writes a very large number of objects. | No compaction, no alert on database size and nothing limiting write volume. | The control plane has capacity limits too. Measure them before they stop every change. |
+
+**In plain words.** etcd is the small database where Kubernetes keeps everything it knows about the cluster. Like any database it has a size limit. When something fills it up, etcd stops accepting new writes to protect itself. The pods that are already running keep working, but no change is possible. You cannot deploy, scale or replace a crashed pod until space is freed.
+
+**Step by step.**
+
+1. A controller or workload starts creating a very large number of objects, such as Events.
+2. etcd keeps old revisions and grows towards its size quota.
+3. The quota is reached and etcd raises a NOSPACE alarm.
+4. etcd rejects all writes and the cluster becomes read-only.
+5. Deploys and scaling fail with a database space exceeded error.
+6. Crashed pods are not replaced, so capacity slowly shrinks.
+7. Engineers stop the source of the writes, then compact and defragment etcd.
+8. They clear the alarm, writes resume and automatic compaction is enabled.
+
+**Key terms.** etcd: The key-value database that stores all Kubernetes state. Compaction: Removing old revisions of keys to make space. Defragmentation: Returning freed space in the database file to the system. Quota: The size limit etcd enforces on its database.
+
+**What you see.** Existing pods keep serving, but nothing can change. Deployments hang, scaling does nothing and kubectl apply fails with an error that says database space exceeded. Dead pods are not replaced.
+
+**Why it happens.** etcd stores all cluster state and keeps old revisions until they are compacted. It has a size quota, commonly 2 GiB by default. A flood of objects, such as Events from a looping controller, or very large objects can fill it. At the limit etcd raises an alarm and refuses writes, so the API server can still read but cannot create or update anything. The data plane works until something needs to change.
+
+**How to confirm it.** etcd metrics for database size against the quota and the NOSPACE alarm. API server errors that mention mvcc database space exceeded. Object counts by type, especially Events and custom resources. A recent increase in write rate.
+
+**Going deeper (advanced).** etcd stores every revision of every key until a compaction removes old ones, and the space freed by compaction is only returned to the file system after defragmentation. The backend quota is set with a flag and a commonly used default is 2 GiB, with larger values supported at the cost of slower recovery. The alarm must be cleared by hand after space is freed. Track database size, size in use, and the write rate. Events are a common source of growth because every pod change creates them, so give them a short time to live. A managed control plane handles compaction and quota for you, which is a strong reason to use one.
+
+**Fix now.** Find and stop what is flooding etcd. Compact the history, defragment each member and clear the alarm so writes resume. Raise the quota only as a short-term measure.
+
+**Fix for good.** Turn on automatic compaction. Alert at 70 to 80 percent of the quota. Limit and expire Events. Rate-limit noisy controllers and set sensible object size limits. Keep etcd on fast disks with spare room. Use a managed control plane that handles this for you where you can.
+
+**Trade-offs.** A bigger quota delays the problem and makes recovery and defragmentation slower. Aggressive compaction frees space but keeps less history for watchers.
+
+> **Say it in an interview.** etcd is the brain's memory and it has a quota. I watch its size, compact automatically, and stop whatever floods it. When it fills the cluster goes read-only, so I free space before raising the limit.
+
+<a id="control-plane-cert-expiry"></a>
+### The cluster's own certificates expire and the API goes dark
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A certificate reaches its expiry date. | Internal certificates were not monitored and renewal relied on someone remembering. | Every certificate needs an expiry alert, including the ones inside your own platform. |
+
+**In plain words.** Parts of a Kubernetes cluster talk to each other over encrypted connections, and each part proves who it is with a certificate. Certificates have an end date. On a cluster you run yourself, the main ones last about a year. If nobody renews them, the parts stop trusting each other on one particular day and the cluster stops working, even though nothing was changed.
+
+**Step by step.**
+
+1. A cluster is created and its control plane certificates are issued for one year.
+2. The cluster runs for months without anyone looking at them.
+3. The expiry date arrives.
+4. The API server and the kubelets reject each other's certificates.
+5. kubectl commands fail with a certificate expired error.
+6. Nodes turn NotReady because the kubelet cannot reach the API server.
+7. Engineers renew the certificates and restart the control plane components.
+8. They also fix kubelet certificates and add monitoring for every expiry date.
+
+**Key terms.** Certificate: A signed document that proves identity and has an expiry date. PKI: The system of authorities and certificates used to build trust. kubeadm: A tool that sets up and manages Kubernetes clusters. Static pod: A control plane pod run directly by the kubelet from a file.
+
+**What you see.** One morning kubectl fails with a certificate has expired error. Nodes turn NotReady because the kubelet cannot talk to the API server. Nobody changed anything. The cluster is about a year old.
+
+**Why it happens.** A self-managed Kubernetes cluster uses many internal certificates for the API server, etcd, the kubelets and the controllers. With kubeadm the main control plane certificates are valid for one year by default, and renewing them is a manual step unless you upgrade regularly. When they expire, components stop trusting each other. The cluster can fail all at once, even though no workload changed.
+
+**How to confirm it.** kubeadm certs check-expiration, or openssl on the certificate files, shows the dates. Kubelet and API server logs mentioning x509 certificate has expired. Monitoring of certificate expiry for the internal PKI, which most teams forget.
+
+**Going deeper (advanced).** kubeadm issues leaf certificates valid for one year and a CA valid for ten years, and renews the leaf certificates during an upgrade. The check-expiration command lists every date. Kubelet client and serving certificates can rotate automatically if rotation is enabled, and bootstrap tokens expire too. Kubeconfig files for admin, controller manager and scheduler embed certificates and need updating after renewal. Run the control plane renewal on one node at a time in a highly available setup. Managed services rotate these for you. Export certificate expiry as a metric and alert at 60 and 30 days.
+
+**Fix now.** Renew the control plane certificates and restart the static pods. Fix the kubelet client certificates and restart kubelets. Update your kubeconfig files since they embed certificates too.
+
+**Fix for good.** Track expiry for every internal certificate and alert 60 days ahead. Turn on automatic kubelet certificate rotation. Upgrade clusters on a schedule, since upgrades renew certificates. Prefer a managed control plane that rotates them for you. Document and rehearse the renewal.
+
+**Trade-offs.** Managed control planes remove this work but give you less control. Long-lived certificates are convenient and are what turns a missed calendar date into an outage.
+
+> **Say it in an interview.** The cluster has its own PKI and it expires too. I alert on those dates, rotate kubelet certificates automatically and keep upgrades regular so renewals happen as a side effect.
+
+<a id="job-stuck-sidecar-running"></a>
+### The Job never finishes because its sidecar never stops
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A batch Job running with a long-lived sidecar. | A long-running helper was added to a workload that is supposed to end. | Every pattern that adds a helper process needs a rule for when the helper stops. |
+
+**In plain words.** A Kubernetes Job runs a task until it finishes. It counts as finished only when every container in its pod has exited. A sidecar, like a network proxy, is built to keep running. So when the main task is done, the sidecar stays up and the pod never ends. The Job looks stuck forever and everything waiting on it waits too.
+
+**Step by step.**
+
+1. A batch Job is created with a main container and a sidecar.
+2. The main container finishes its work and exits with success.
+3. The sidecar has no reason to stop and keeps running.
+4. The pod stays in the Running state.
+5. The Job controller waits and never marks the Job as complete.
+6. A pipeline step that depends on the Job times out or hangs.
+7. The pod keeps using resources and cost.
+8. The team adds a clean shutdown for the sidecar and a deadline on the Job.
+
+**Key terms.** Job: A Kubernetes workload that runs a task to completion. Sidecar: A helper container that runs beside the main one. activeDeadlineSeconds: A time limit after which a Job is stopped. ttlSecondsAfterFinished: How long a finished Job is kept before cleanup.
+
+**What you see.** A batch Job's main container exits successfully, yet the pod stays Running. The Job never shows as complete. Downstream steps wait forever, a nightly pipeline stalls, and the cluster keeps paying for the pod.
+
+**Why it happens.** A Job is complete only when all containers in the pod have exited. A sidecar such as a mesh proxy or a log shipper is built to run until it is told to stop, so it keeps the pod alive after the main container is done. The Job controller sees a running pod and waits.
+
+**How to confirm it.** Pods in a Job where the main container shows Completed and another container is still running. Jobs that never reach the Complete condition. Steps that depend on the Job time out.
+
+**Going deeper (advanced).** The Job controller counts pod completion, which requires all containers to terminate. Native sidecar containers terminate once the regular containers have finished, which solves this in newer clusters. Otherwise the main container can call the sidecar's quit endpoint or write a shared file that a wrapper watches. activeDeadlineSeconds caps total runtime and ttlSecondsAfterFinished removes finished Jobs. Alert when a Job runs much longer than its history. For mesh proxies, check the proxy's documented exit behaviour for Jobs before disabling it, since that also removes its security features.
+
+**Fix now.** Signal the sidecar to exit, for example with its shutdown endpoint, or delete the pod once the work is done. Release the downstream steps.
+
+**Fix for good.** Use native sidecar containers where available, since they stop when the main work ends. Otherwise make the main container tell the sidecar to quit at the end. Set activeDeadlineSeconds so no Job runs forever, and ttlSecondsAfterFinished to clean up. Alert on Jobs that run past their normal duration.
+
+**Trade-offs.** Disabling the mesh proxy for a Job is simple but loses its security and telemetry. A clean shutdown signal keeps both.
+
+> **Say it in an interview.** A Job ends when every container exits, and a sidecar does not exit on its own. I use native sidecars or an explicit shutdown call, plus deadlines on every Job.
+
 ---
 
 ## Famous public incidents
@@ -4982,6 +5273,174 @@ Sources: <https://status.openai.com/incidents/ctrsv3lwd797>
 > **Say it in an interview.** An automatic update is a fleet-wide change with no canary. I replace nodes with tested images in rings and test on aged nodes, not only fresh ones.
 
 Sources: <https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/>
+
+<a id="famous-aws-dynamodb-dns-2025"></a>
+### AWS 2025: a race in DNS automation left DynamoDB with an empty address
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A rare timing issue in DNS management automation. | A latent race in the automation that it could not repair on its own. | Automation that manages a critical record needs its own safety net. |
+
+**In plain words.** Computers find services by looking up a name to get an address, using DNS. In October 2025 a large cloud region had a problem with the DNS record for one of its most used database services. The record ended up empty, so nothing could find the service by name. Many other services depend on that database, so the failure spread. Recovery took many hours.
+
+**Step by step.**
+
+1. The system that manages DNS records for a core database endpoint runs its automation.
+2. A rare timing issue, called a race condition, leaves the record empty.
+3. The automation cannot repair its own result.
+4. Services that use the database can no longer find it by name.
+5. Other services that depend on those services also start to fail.
+6. Some global features that rely on the regional endpoint are affected too.
+7. Engineers repair the record and then bring dependent systems back in stages.
+8. AWS publishes a summary of what happened and what it will change.
+
+**Key terms.** DNS: The system that turns names into addresses. Race condition: A bug that appears only when two actions happen in an unlucky order. Dependency chain: Services that rely on other services in a line. Staged recovery: Bringing systems back gradually to avoid a second overload.
+
+**What you see.** One of the most used data services in a major region becomes unreachable by name. Many other services, including ones that look unrelated, start to fail. Recovery takes many hours and comes in stages.
+
+**Why it happens.** According to AWS's own summary, a latent race condition in the system that manages the DNS records for the DynamoDB regional endpoint left that endpoint with an empty record, and the automation could not repair it. Without a working address, services that depend on DynamoDB failed, and other services in turn depended on those. Global features that rely on that regional endpoint were affected too. Public analysts put the disruption at more than fifteen hours.
+
+**How to confirm it.** DNS resolution failures for a core service endpoint. A wide spread of errors across services that all share one dependency. Internal tools that need the same service slowing down the response.
+
+**Going deeper (advanced).** The published account shows a latent race in automation that updates DNS plans and records. Two independent processes can apply plans in an unlucky order and leave an empty record. When the record is wrong, the automation that would normally fix it is itself broken, so a manual path is needed. The lessons are to test automation for concurrency problems, to keep a manual repair route that does not depend on the automation, to limit how many things depend on one regional endpoint, and to stage recovery so that retries and backlog do not overload services as they return.
+
+**Fix now.** Restore the DNS record by hand or through a manual path, then bring dependent systems back in a controlled order so recovery does not overload them.
+
+**Fix for good.** Test automation for races and for the case where it must repair its own output. Keep a manual way to fix DNS that does not depend on the automation. Limit how much depends on one regional endpoint. Stage recovery so queues and retries do not crush services as they return.
+
+**Trade-offs.** Extra safety checks and manual paths slow down changes to critical DNS. They are worth it for records that a whole region depends on.
+
+> **Say it in an interview.** A foundation service fails everyone above it. I test automation for races, keep a manual repair path that does not depend on the automation, and stage recovery.
+
+Sources: <https://aws.amazon.com/message/101925/>
+
+<a id="famous-cloudflare-bot-file-2025"></a>
+### Cloudflare 2025: a database permissions change doubled a file and crashed the proxy
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A database permissions change that changed the output of a query. | A generated file with a hard size limit was trusted with no check, and the consumer crashed instead of falling back. | Validate your own generated files before the fleet loads them. |
+
+**In plain words.** A security service decides which web traffic looks like bots by using a file of rules and features. A system generates that file every few minutes and sends it to servers around the world. A change to database permissions caused the file to contain duplicate entries and to double in size. The software that reads the file had a size limit and crashed when it was exceeded.
+
+**Step by step.**
+
+1. A permissions change on a database cluster alters the result of a query.
+2. The query now returns duplicate rows.
+3. The system that builds the bot management file includes the duplicates.
+4. The file roughly doubles in size and is sent to servers worldwide.
+5. The proxy software has a fixed limit on the file and crashes when it is exceeded.
+6. Websites return errors, and the pattern comes and goes as good and bad files alternate.
+7. The team first suspects an attack, then finds the file.
+8. They stop the bad file and roll out a known good one, and services recover over several hours.
+
+**Key terms.** Proxy: Software that sits in front of websites and handles their traffic. Bot management: Rules that separate automated traffic from real users. Feature file: A generated file of settings and signals used by the proxy. Fall back: Keep using the last known good version when a new one is bad.
+
+**What you see.** A large share of websites behind a major network start returning errors worldwide. The errors come and go at first, which makes the team suspect an attack. There is no attack.
+
+**Why it happens.** From the public accounts of Cloudflare's post-mortem: a permissions change on a database cluster altered a query so that it returned duplicate rows. The query built a configuration file used by the bot management feature, and the file roughly doubled in size. The traffic-handling software had a fixed limit on that file and crashed when the limit was exceeded. The file was refreshed every few minutes, so good and bad versions alternated, which looked like an attack at first. A known good file was restored and the main impact ended after about three hours, with full recovery later.
+
+**How to confirm it.** A sudden rise in 5xx errors across the edge right after a configuration file refresh. The proxy crashing when it loads a new file. A generated file whose size or entry count is far above normal. Errors that rise and fall in step with the file update schedule.
+
+**Going deeper (advanced).** The published account shows how a change in one system, a database, changed the output used by another system with a hard limit. Files that are generated automatically need the same checks as user input, with limits on size and entry counts and a sanity comparison with the last version. Consumers should fall back to the previous good file and keep serving. Roll out generated configuration gradually, with a kill switch. Because the file was rebuilt every few minutes, good and bad versions alternated, which made the failure look like an attack. Test permission changes against the queries that depend on them.
+
+**Fix now.** Stop generating and distributing the file. Roll out the last known good file. Restart the affected proxy processes.
+
+**Fix for good.** Treat internally generated configuration like user input and validate it for size and sanity before it goes live. Roll such files out gradually. Make the proxy fall back to the last good file and keep running instead of crashing. Test permission changes against the queries that depend on them. Add kill switches for features that run in the request path.
+
+**Trade-offs.** More validation and gradual rollout slow the speed of updates for bot rules. That speed matters, so keep a fast path with automatic checks.
+
+> **Say it in an interview.** Generated config is an input with the power to crash the data plane. I validate it, roll it out gradually and make the consumer keep the last good copy.
+
+Sources: <https://blog.cloudflare.com/18-november-2025-outage/>
+
+<a id="famous-gcp-service-control-2025"></a>
+### Google Cloud 2025: a policy record with blank fields crashed a service worldwide
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A policy update with unexpected blank fields, replicated everywhere. | An unexercised code path with no null handling or flag met real data for the first time everywhere at once. | Code that has never run in production runs first when the data finally arrives. |
+
+**In plain words.** Before a cloud API call is served, a core service checks policies such as quotas. In June 2025 a policy record with blank fields was added. A piece of code in that service used a missing value without checking it, and the program crashed. The policy data is copied everywhere within seconds, so the crash happened worldwide. When the programs restarted, they all retried together and slowed recovery.
+
+**Step by step.**
+
+1. A policy change is written to regional databases that a core service reads.
+2. The record contains blank fields that the code did not expect.
+3. The policy data is replicated to every region within seconds.
+4. A code path in the service uses a missing value with no check and crashes.
+5. Instances restart and crash again, which creates crash loops.
+6. Many APIs fail across regions and customers see errors.
+7. Engineers stop the faulty path and restart tasks carefully because retries arrive all at once.
+8. Google publishes a report and commits to failing open and gradual rollout.
+
+**Key terms.** Null pointer: A reference to a value that does not exist. Feature flag: A switch that turns a code path on or off without a new release. Crash loop: A process that keeps crashing and restarting. Jitter: A random delay added to retries so they do not arrive together.
+
+**What you see.** Many APIs from one cloud provider return errors in many regions at once. Even the provider's own status page is slow to report it. Recovery takes hours, with some regions taking longer than others.
+
+**Why it happens.** Per Google's incident report, a policy change was written to regional databases that a core API-checking service reads. It contained blank fields the code did not expect. The service had a code path that used a missing value without handling it, so it crashed. Because that policy data is replicated worldwide within seconds, the crash happened everywhere. The new code path was not behind a feature flag. When tasks restarted they all retried at once without randomised backoff, which slowed recovery. Google also noted the status monitoring was affected.
+
+**How to confirm it.** A global rise in API errors and a fleet of crash-looping tasks. A change in a replicated policy or configuration record just before the first crash. Retries arriving in sync after a restart.
+
+**Going deeper (advanced).** The published report points to a new code path that was not behind a feature flag, had no handling for a missing value, and had not been exercised with real data. Global replication of policy data meant one bad record reached everyone almost at once. Restarting tasks hit a shared dependency together because retries had no randomised exponential backoff. Lessons include flags that are off by default, defensive handling of unexpected input, gradual replication of control data, jittered retries and failing open for checks that are not critical. Keep status updates independent of the system that is down.
+
+**Fix now.** Stop the use of the faulty code path with a kill switch or roll back. Fix or remove the bad record. Restart gradually and limit the retry rate.
+
+**Fix for good.** Put new code paths behind feature flags that are off by default. Handle missing and unexpected values and fail open for non-critical checks. Roll out replicated data gradually instead of worldwide at once. Use randomised exponential backoff. Keep status communication independent of the system it reports on.
+
+**Trade-offs.** Staged replication of policy data slows how fast a legitimate change takes effect. Fail-open checks keep traffic flowing and need careful choice of which checks may be skipped.
+
+> **Say it in an interview.** A global change with no flag and no error handling is a global outage waiting for the right input. I use flags, defensive code, gradual replication and jittered retries.
+
+Sources: <https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW>
+
+<a id="famous-azure-front-door-2025"></a>
+### Azure Front Door 2025: a bad configuration change bypassed the safety checks
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A tenant configuration change pushed through the deployment system. | A bug in the deployment pipeline allowed a bad change to skip safeguards and reach many nodes. | Safety checks that can be bypassed by a bug are not safety checks. |
+
+**In plain words.** Azure Front Door is a global service that sits in front of many websites and routes their traffic. In October 2025 a configuration change reached the service in a state it could not handle. A problem in the tool that rolls out changes let the change skip the normal safety checks. Many edge servers could not load the configuration, and sites that depend on the service became unreachable.
+
+**Step by step.**
+
+1. A customer-level configuration change is submitted to the service.
+2. It is invalid in a way the runtime cannot process.
+3. A defect in the deployment system lets it skip the usual safety checks.
+4. The change spreads to many edge nodes.
+5. Nodes fail to load the configuration and some become unhealthy.
+6. Websites and sign-in flows that use the service become unreachable.
+7. Microsoft blocks further changes and rolls back to a known good state.
+8. Nodes are brought back in stages and a review is published.
+
+**Key terms.** Edge node: A server near users that handles their traffic. Control plane: The part of a system that manages configuration. Validation: Checks that reject a bad change before it is applied. Ring deployment: Rolling a change out in stages from small to large groups.
+
+**What you see.** A global content delivery and routing service starts failing. Many websites and sign-in flows that sit behind it become unreachable. Portals used to fix things are partly affected too.
+
+**Why it happens.** Microsoft's review describes an inadvertent tenant configuration change that the service could not process, which left parts of the fleet in an inconsistent state. A defect in the deployment system allowed the change to skip the normal safety checks and validation. The result was that individual edge nodes could not load the configuration. The impact lasted for hours in total, and recovery involved blocking further changes while nodes were brought back gradually.
+
+**How to confirm it.** Edge nodes failing to load a new configuration. A spike in errors and timeouts across many customers at once. A configuration deployment that completed in a way the usual validation would normally have rejected.
+
+**Going deeper (advanced).** Microsoft's published review describes an inadvertent configuration change plus a defect that let it bypass validation. The lesson is that safety checks must be built so that no bug in a deployment tool can skip them. Roll configuration out in rings with automatic halts, and keep the ability to roll back globally and quickly. Block further changes during recovery, and bring nodes back gradually so they do not all reload at once. Keep management tools separate from the data plane so you can still operate when it is unhealthy.
+
+**Fix now.** Block new configuration changes. Roll back to the last known good configuration. Bring edge nodes back in stages, so they do not all reload at once.
+
+**Fix for good.** Make configuration validation impossible to bypass, and test the deployment system itself. Roll out configuration in rings with automatic halt. Keep the management plane working when the data plane is unhealthy. Practice a fast global rollback. Keep the fix tooling off the system that is failing.
+
+**Trade-offs.** Slower, ring-based configuration rollout reduces how fast customers see changes. It limits the damage of one bad change to a small slice.
+
+> **Say it in an interview.** Configuration is code with a bigger blast radius. I make validation non-bypassable, deploy in rings with an automatic halt and keep a tested rollback.
+
+Sources: <https://www.infoq.com/news/2025/11/azure-afd-control-plane-failure>
 
 ---
 

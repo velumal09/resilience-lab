@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml)
 
-**Learn SRE by breaking things.** 127 real incident scenarios and concepts explained in depth, 63 of them runnable with live charts. For each one you get what you see, a plain-words explanation for beginners, a numbered step-by-step timeline, a glossary, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer.
+**Learn SRE by breaking things.** 138 real incident scenarios and concepts explained in depth, 66 of them runnable with live charts. For each one you get what you see, a plain-words explanation for beginners, a numbered step-by-step timeline, a glossary, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer.
 
 **[Open the live lab](https://velumal09.github.io/resilience-lab/)** or read everything in [SCENARIOS.md](SCENARIOS.md).
 
@@ -14,7 +14,7 @@ Everyone says "add retries and a circuit breaker". Fewer people can say when ret
 
 | Mode | What it is | Good for |
 |---|---|---|
-| **Learn** | A searchable library of 127 scenarios and concepts. Open one to read the full write-up. Runnable ones have a live console: replay the failure, replay with the fix on, or flip the fix while it runs. | Studying a concept in depth |
+| **Learn** | A searchable library of 138 scenarios and concepts. Open one to read the full write-up. Runnable ones have a live console: replay the failure, replay with the fix on, or flip the fix while it runs. | Studying a concept in depth |
 | **Fix-it quiz** | You are on call. A random incident starts, the clock runs, the error budget burns. You read the page, flip fix switches (they act on the live system) and take hints if stuck. Fix it and the graphs recover. You score points for speed, few hints and few wrong guesses. | Testing yourself, interview practice |
 | **Sandbox** | No goal. Inject any of 26 faults, turn any of 35 fixes on and off, change traffic, message rate and latency. | Building intuition |
 
@@ -37,7 +37,7 @@ An incident clock (one tick is one minute of incident time), a status pill (heal
 | Isolation and blast radius | noisy tenant, shared control plane and cells, bot floods, over-broad IAM |
 | Releases and change | bad deploy and canary, config pushes, Terraform state, WAF false positives |
 | Operations | alert fatigue and burn-rate alerts, untested restores, secret rotation and leaks, error budget policy, disk full, observability cost, clock skew and cron, postmortem follow-through, on-call burnout |
-| Famous public incidents | Facebook 2021 (BGP and out-of-band access), Knight Capital 2012 (partial deploy), CrowdStrike 2024 (content update), Cloudflare 2019 (regex), GitLab 2017 (deleted database), AWS S3 2017 (typo), Roblox 2021 (shared control plane), Atlassian 2022 (script deleted sites), Reddit 2023 (Kubernetes upgrade), OpenAI 2024 (control plane overload), Datadog 2023 (automatic OS update) |
+| Famous public incidents | Facebook 2021 (BGP and out-of-band access), Knight Capital 2012 (partial deploy), CrowdStrike 2024 (content update), Cloudflare 2019 (regex), GitLab 2017 (deleted database), AWS S3 2017 (typo), Roblox 2021 (shared control plane), Atlassian 2022 (script deleted sites), Reddit 2023 (Kubernetes upgrade), OpenAI 2024 (control plane overload), Datadog 2023 (automatic OS update), AWS 2025 (DynamoDB DNS), Cloudflare 2025 (generated file), Google Cloud 2025 (policy data crash), Azure Front Door 2025 (bypassed checks) |
 | Incident response method | first 15 minutes and roles, latency triage, capacity planning for a launch, customer communication |
 
 The public incident entries summarise the published post-mortems in my own words and link to the sources. Where a detail comes only from press reports, the text says so.
