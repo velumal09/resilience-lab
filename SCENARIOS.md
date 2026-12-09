@@ -2,7 +2,7 @@
 
 Generated from `docs/scenarios.js` and `docs/insights.js`. Run `npm run docs` to refresh.
 
-92 scenarios in 11 topics. **36 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **56 are explained** as deep-dive write-ups.
+112 scenarios in 11 topics. **38 are runnable** in the [live lab](https://velumal09.github.io/resilience-lab/) (simulated, with live charts, an incident clock and a fix you can apply). **74 are explained** as deep-dive write-ups.
 
 Every scenario answers the same questions: what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer. Running example: an e-commerce shipping API that calls carrier APIs.
 
@@ -25,6 +25,7 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Compute and scaling | [A PodDisruptionBudget blocks a node drain](#pdb-blocks-drain) | Explained |
 | Compute and scaling | [The autoscaler flaps up and down every few minutes](#hpa-flapping) | Explained |
 | Compute and scaling | [Pods are Pending because new nodes take minutes to arrive](#node-scaleup-lag) | Explained |
+| Compute and scaling | [The monitoring agent uses fifteen percent of every host](#monitoring-agent-overhead) | Explained |
 | Networking | [DNS amplification overloads CoreDNS](#dns-amplification) | Runnable |
 | Networking | [NAT and ephemeral port exhaustion on outbound calls](#nat-exhaustion) | Runnable |
 | Networking | [An availability zone goes away](#az-loss) | Runnable |
@@ -39,6 +40,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Networking | [The kernel connection tracking table fills up](#conntrack-table-full) | Explained |
 | Networking | [Small requests work and large ones hang](#mtu-blackhole) | Explained |
 | Networking | [Idle connections are cut in the middle by a load balancer](#idle-timeout-mismatch) | Explained |
+| Networking | [Replacing the VPN breaks every IP allowlist](#vpn-replacement-allowlists) | Explained |
+| Networking | [Moving one tier to the cloud adds seconds to every page](#chatty-hybrid-latency) | Explained |
 | Database | [The database primary dies](#db-failover) | Runnable |
 | Database | [Autoscaling the app exhausts database connections](#db-connections) | Runnable |
 | Database | [One slow query takes the database down](#slow-query) | Runnable |
@@ -55,6 +58,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Cache | [One viral item melts a single cache shard](#hot-key-cache) | Runnable |
 | Cache | [A temporary error gets cached as a permanent miss](#negative-cache-outage) | Explained |
 | Cache | [The CDN serves one user's response to another](#cdn-vary-poisoning) | Explained |
+| Cache | [The site says in stock and the store says it is not](#inventory-cache-staleness) | Explained |
+| Cache | [Customers see three different prices for the same item](#promo-price-inconsistency) | Explained |
 | Threads and dependencies | [One slow carrier takes down every carrier](#thread-exhaustion) | Runnable |
 | Threads and dependencies | [A retry storm turns a blip into an outage](#retry-storm) | Runnable |
 | Threads and dependencies | [Timeouts do not line up, so work is done for nobody](#timeout-budget) | Explained |
@@ -73,12 +78,19 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Isolation and blast radius | [Everything shares one control plane, so one mistake hits all of it](#blast-radius) | Explained |
 | Isolation and blast radius | [A bot or DDoS flood drowns real customers](#bot-flood) | Runnable |
 | Isolation and blast radius | [An over-broad IAM role turns a small bug into a big incident](#iam-overpermission) | Explained |
+| Isolation and blast radius | [Credential stuffing hits many tenants at once](#credential-stuffing-multitenant) | Explained |
+| Isolation and blast radius | [Deleted customers leave zombie data and cost behind](#tenant-cleanup-zombies) | Explained |
+| Isolation and blast radius | [The store network is down and the stores must keep selling](#store-offline-mode) | Explained |
 | Releases and change | [A bad release goes to everyone at once](#bad-deploy) | Runnable |
 | Releases and change | [A config or feature-flag change is a deploy without the safeguards](#config-push) | Explained |
 | Releases and change | [A Terraform apply deletes something important, or the state lock is stuck](#terraform-state) | Explained |
 | Releases and change | [A new WAF rule blocks legitimate customers](#waf-false-positive) | Explained |
 | Releases and change | [Old feature flags turn into hidden production risk](#feature-flag-debt) | Explained |
 | Releases and change | [An unpinned dependency changes and breaks the build](#unpinned-dependency-breaks) | Explained |
+| Releases and change | [Switching on a dormant integration activates code that never ran in production](#dormant-integration-activation) | Runnable |
+| Releases and change | [Failing over to a standby that quietly drifted](#standby-drift-failover) | Runnable |
+| Releases and change | [A language upgrade turns a latent bug into an outage](#language-upgrade-latent-bug) | Explained |
+| Releases and change | [One monitoring template change pages two hundred teams](#monitoring-template-blast-radius) | Explained |
 | Operations | [Alert fatigue: the page that matters is ignored](#alert-fatigue) | Explained |
 | Operations | [Backups exist but the restore has never been tested](#untested-restore) | Explained |
 | Operations | [A secret rotation breaks production](#secret-rotation) | Explained |
@@ -92,6 +104,12 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Operations | [The logging pipeline takes the application down with it](#logging-takes-down-service) | Explained |
 | Operations | [The health check depends on the database and kills every pod](#healthcheck-checks-db) | Explained |
 | Operations | [A daylight saving change breaks billing and schedules](#dst-timezone-bug) | Explained |
+| Operations | [A token meant for one service is accepted by another](#token-audience-confusion) | Explained |
+| Operations | [One tenant costs forty times more than the others](#per-tenant-cost-blindness) | Explained |
+| Operations | [Alerts page the wrong team because ownership data is stale](#stale-ownership-routing) | Explained |
+| Operations | [Synthetic checks are green while customers cannot check out](#synthetic-green-users-failing) | Explained |
+| Operations | [The monitoring system is down and nobody knows](#monitoring-system-down) | Explained |
+| Operations | [One outage creates four hundred tickets](#alert-ticket-storm) | Explained |
 | Famous public incidents | [Facebook 2021: the tools to fix the outage depended on the network that was down](#famous-facebook-bgp) | Runnable |
 | Famous public incidents | [Knight Capital 2012: one of eight servers kept the old code](#famous-knight-capital) | Runnable |
 | Famous public incidents | [CrowdStrike 2024: a content update crashed millions of machines](#famous-crowdstrike) | Explained |
@@ -104,6 +122,8 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 | Incident response method | [Triage method: the service is slow, now what?](#latency-triage) | Explained |
 | Incident response method | [Planning for a big launch or peak season](#capacity-launch) | Explained |
 | Incident response method | [Customer communication during an incident](#status-comms) | Explained |
+| Incident response method | [The AI triage agent gives a confident wrong answer](#ai-incident-agent-wrong) | Explained |
+| Incident response method | [Peak season is coming. What do you do in the eight weeks before?](#peak-freeze-and-readiness) | Explained |
 
 ---
 
@@ -407,6 +427,29 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Headroom costs money all the time. Placeholder pods make it explicit and tunable. The alternative is paying with customer errors during the burst.
 
 > **Say it in an interview.** Pod scale is quick and node scale is slow. I keep placeholder headroom, diversify instance types and measure the time from Pending to Ready as an SLI of the platform.
+
+<a id="monitoring-agent-overhead"></a>
+### The monitoring agent uses fifteen percent of every host
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| The accumulation of agents and checks over several years. | Every team added instrumentation and nobody owned the total cost. | Anything with no owner and no budget grows until it hurts. |
+
+**What you see.** Hosts are busy and CPU never goes below a baseline. Capacity planning says add more nodes. A profile shows the agents for logs, metrics, security and tracing are among the top consumers.
+
+**Why it happens.** Each tool installs its own agent. They scrape, parse, compress and ship. At high volume and with many custom checks, the total overhead is large. It grows with every new integration and nobody owns the sum.
+
+**How to confirm it.** Per-process CPU and memory on a node, with agents ranked. Time series of agent resource use versus data volume. Hosts with the heaviest custom checks.
+
+**Fix now.** Disable unused integrations and heavy checks. Reduce scrape frequency and log volume on noisy services.
+
+**Fix for good.** Set an overhead budget for all agents together. Use a single collector for several signals. Sample traces and drop low value logs at the source. Review integrations regularly. Include agent overhead when sizing nodes.
+
+**Trade-offs.** Less data means less visibility. Decide which signals are worth their cost and be honest about what you give up.
+
+> **Say it in an interview.** Observability has a cost on the hosts and on the bill. I budget agent overhead, consolidate collectors and drop low value data at the source.
 
 ---
 
@@ -733,6 +776,52 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Shorter pool idle times open more connections and cost handshakes. Keepalive adds small traffic. Both are cheap.
 
 > **Say it in an interview.** Timeouts must be ordered along the whole path. The side that is closest to the user should be the last to give up, and the connection pool should never hold a socket longer than the path allows.
+
+<a id="vpn-replacement-allowlists"></a>
+### Replacing the VPN breaks every IP allowlist
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Cutover of the engineering access network to a new product. | IP addresses were used as identity in many places and no list of those places existed. | If an address is used as identity, you have a hidden dependency on it. Find them all before you move. |
+
+**What you see.** After a move to a new zero trust access product, engineers cannot reach clusters, databases or admin tools. Some services work and others time out. Security group, firewall and WAF rules all reference the old egress addresses.
+
+**Why it happens.** Years of allowlists were built around the egress IPs of the old VPN. Those IPs are copied into cloud firewalls, API server access lists, WAF rules, SaaS admin consoles and vendor allowlists. The new product egresses from different addresses, and private endpoints need new access paths, not just new IPs. Nobody has a full inventory.
+
+**How to confirm it.** Connection timeouts to specific endpoints after the cutover. A grep for the old IP ranges in infrastructure code and consoles. TLS errors because the new product inspects traffic and tools do not trust its certificate.
+
+**Fix now.** Add the new egress addresses where needed. Fix the trust store for tools that fail on inspected TLS. Keep the old path alive until the inventory is done.
+
+**Fix for good.** Build an inventory of every place that allowlists the access network before the migration. Prefer identity based access over IP allowlists. Run the old and new in parallel with a long overlap. Test tools, not just browsers. Plan for private endpoints and certificates.
+
+**Trade-offs.** A long overlap costs money and keeps the old attack surface open for a while. Identity based access takes more design work than adding IPs.
+
+> **Say it in an interview.** Network access migrations fail on the long tail of allowlists and inspected TLS. I inventory first, run both paths in parallel and move toward identity based access.
+
+<a id="chatty-hybrid-latency"></a>
+### Moving one tier to the cloud adds seconds to every page
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A partial migration that separates tiers across a slower link. | The application was designed with the assumption that the network is free. | The speed of light is a design constraint. Count your round trips. |
+
+**What you see.** After moving the web tier to the cloud while the database stays in a data center, pages become slow. Nothing is broken. CPU and bandwidth are fine. Each page now takes seconds.
+
+**Why it happens.** Every call across the link now pays a round trip of tens of milliseconds. A page that makes forty small queries was fast when they were sub-millisecond. Now forty round trips add up to a second or more. Chatty designs hide in low latency networks.
+
+**How to confirm it.** Traces showing many sequential short calls to the same remote system. Latency growth that scales with the number of calls. A round trip time measurement between the two sites.
+
+**Fix now.** Put a cache or a read replica near the web tier. Batch queries for the slowest pages.
+
+**Fix for good.** Reduce round trips with batching, joins and fewer calls per request. Move related tiers together. Test with realistic network latency before migrating. Plan migrations by data affinity, not by tier.
+
+**Trade-offs.** Caches and replicas add staleness and complexity. Moving everything at once is risky, so use a staged plan with latency tests.
+
+> **Say it in an interview.** Latency is a hidden dependency in migrations. I measure calls per request, test with added network delay and migrate tiers that talk a lot together.
 
 ---
 
@@ -1109,6 +1198,52 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Less caching means more origin load. Cache only what is truly public, and use edge compute or tokens for personalization.
 
 > **Say it in an interview.** A shared cache is a place where data leaks happen. I default to no-store for user data, set Vary carefully and test with two identities.
+
+<a id="inventory-cache-staleness"></a>
+### The site says in stock and the store says it is not
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A promotion that concentrates demand on a few items. | A cache tuned for average browsing was used for a decision that needs near-real-time truth. | Decide how stale each piece of data may be, and write it down per use. |
+
+**What you see.** Customers order an item shown as available. The warehouse or store has none. Cancellations, apologies and support tickets spike, mostly on popular items during promotions.
+
+**Why it happens.** Inventory changes every second in many places: stores, warehouses, returns and reservations. The website reads a cached copy that is minutes old. Under a rush, the cache lags further behind and many customers claim the same last items. Showing exact numbers is expensive, so every shortcut becomes a business error.
+
+**How to confirm it.** Cancellation rate by reason. Cache age and update lag for inventory data. Orders for items whose real stock hit zero earlier. Spikes tied to promotions.
+
+**Fix now.** Show conservative availability for hot items. Reserve stock at checkout. Pause the promotion on items that are nearly out.
+
+**Fix for good.** Use event driven updates so the cache follows the source. Soft reservations at add-to-cart or checkout with expiry. Show ranges or a low stock label instead of exact counts. Keep a safety buffer for popular items. Reconcile stock regularly.
+
+**Trade-offs.** Reservations hold stock that may never be bought. Safety buffers reduce sales slightly. Both beat canceling orders after a customer has been promised something.
+
+> **Say it in an interview.** Cache freshness is a business decision. For hot inventory I use events, reservations and buffers, and I measure cancellation rate as a reliability signal.
+
+<a id="promo-price-inconsistency"></a>
+### Customers see three different prices for the same item
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A price or promotion change that propagates unevenly. | Pricing logic and caches were duplicated across services with no one owning consistency. | Every copy of a business rule is a chance for disagreement. |
+
+**What you see.** A price change goes live. The product page shows the new price, the cart shows the old one and checkout charges a third. Support and finance both get angry calls.
+
+**Why it happens.** Price is computed and cached in several places: catalog, search results, cart, checkout and promotion engines. Each has its own TTL and its own copy of the rules. A change does not reach all of them at the same moment, and some caches are keyed so that they miss the update.
+
+**How to confirm it.** Compare the price returned by each service for a sample of items. Cache ages and invalidation lag per layer. Complaints that cluster right after price or promo loads.
+
+**Fix now.** Flush or shorten TTLs on price caches. Make checkout the source of truth and show a clear message when the price changes.
+
+**Fix for good.** One pricing service as the source of truth. Versioned price snapshots that the cart and checkout reference. Invalidation by event. A consistency check that samples prices across layers and alerts on disagreement. Schedule promo changes with a safe overlap period.
+
+**Trade-offs.** A single pricing service is a critical dependency, so it needs high availability and good caching of its own. Versioned snapshots add complexity but make disputes easy to resolve.
+
+> **Say it in an interview.** Money data needs a single source of truth and a consistency monitor. I version prices, invalidate by event and sample across layers to catch drift early.
 
 ---
 
@@ -1536,6 +1671,75 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** I limit the blast radius with per-workload roles, separate accounts, guardrails like SCPs and protected data, so mistakes and compromises stay small.
 
+<a id="credential-stuffing-multitenant"></a>
+### Credential stuffing hits many tenants at once
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A new set of leaked credentials being tried across many customers. | Detection and limits were built per tenant, so a distributed low-and-slow campaign was invisible. | Attackers choose the seam between your boundaries. Watch the whole platform, not only each tenant. |
+
+**What you see.** Failed logins jump across dozens of customer tenants. Each tenant sees only a small number, so per-tenant alerts stay quiet. A few accounts get taken over. Support gets calls about MFA prompts nobody asked for.
+
+**Why it happens.** Attackers test leaked username and password pairs from other breaches. They spread low volume attempts across many tenants and many source IPs, so each tenant looks normal. Per-tenant limits do not see the whole campaign. IP blocks hit shared corporate NAT addresses and block real users.
+
+**How to confirm it.** Platform-wide failed login rate and unique usernames per source. Many tenants with similar failure patterns at the same time. Residential proxy source IPs. A rise in MFA push requests and lockouts.
+
+**Fix now.** Add a rate limit and a challenge at the edge for the abusive pattern. Block known bad sources carefully. Tighten MFA fatigue protections like number matching. Notify affected tenants.
+
+**Fix for good.** Global and per-tenant limits that work together. Risk based login with device and behavior signals. Breached password checks. Detections that look across tenants. Per-account lockout with care so attackers cannot lock out real users on purpose. A playbook for customer notification.
+
+**Trade-offs.** Stricter limits and challenges add friction for real users. IP blocking has false positives behind shared NATs. Risk based rules need tuning and good signals.
+
+> **Say it in an interview.** A multi-tenant platform needs defense that sees across tenants. I combine edge rate limits, risk scoring, breached password checks and platform-wide detection, and I plan how to tell customers.
+
+<a id="tenant-cleanup-zombies"></a>
+### Deleted customers leave zombie data and cost behind
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Customer churn over months and years. | Creating tenants was automated and deleting them was not, so the two drifted apart. | What you cannot delete, you pay for and you are liable for. |
+
+**What you see.** Storage and database size keep growing even though customers churn. Jobs run for tenants that no longer exist. A compliance review finds personal data for customers that left a year ago.
+
+**Why it happens.** Deleting a tenant touches many systems: databases, object stores, caches, search indexes, queues, backups, logs and vendors. If deletion is a manual or best-effort script, some of those are always missed. Soft deletes without a purge date keep data forever. Scheduled jobs keep iterating over dead tenants.
+
+**How to confirm it.** Compare the list of active tenants with tenant IDs found in each datastore. Jobs processing IDs with no active record. Storage growth with no matching revenue growth.
+
+**Fix now.** Inventory the leftovers, get approval and delete in batches with backups where policy requires.
+
+**Fix for good.** Treat tenant deletion as a product feature with an owner. Keep a registry of every place tenant data lives, and drive deletion from it. Use a state machine: active, suspended, scheduled for deletion, deleted. Verify completion with an automated check. Include retention and legal holds.
+
+**Trade-offs.** Hard deletion is risky if done by mistake, so use a grace period and backups. That means data lives a bit longer by design.
+
+> **Say it in an interview.** Deletion is a lifecycle, not a script. I keep a registry of data locations, run deletion as a verified state machine and measure leftovers.
+
+<a id="store-offline-mode"></a>
+### The store network is down and the stores must keep selling
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A WAN or provider outage affecting many sites. | The architecture assumed constant connectivity between the edge and the center. | Decide in advance what must keep working with no network, and test it. |
+
+**What you see.** A link between stores and the data center fails. Registers cannot authorize or look up prices. Lines build up. The cloud is healthy and the stores are stuck.
+
+**Why it happens.** Edge locations that depend on a central service for every transaction share its failure modes and the network's. Retail needs to keep taking orders when the link is down, so the edge needs local data, local decision making and a way to sync later. Without that, a network problem becomes lost sales.
+
+**How to confirm it.** Store level connectivity and transaction success monitored per site. Registers with errors that cluster by site. WAN link health and failover status.
+
+**Fix now.** Switch to a backup link such as cellular. Use the offline procedures at the registers. Communicate with stores clearly.
+
+**Fix for good.** Design edge systems offline first: local cache of prices and products, local queue of transactions, safe limits for offline payments and automatic sync with conflict handling. Redundant links. Regular offline drills. Monitor each site from the outside.
+
+**Trade-offs.** Offline modes accept some risk, for example payments that might be declined later. Set limits and accept that small loss rather than stopping sales.
+
+> **Say it in an interview.** At the edge, the network is a failure mode, not a given. I design for offline operation with local data, queues and limits, and I drill it.
+
 ---
 
 ## Releases and change
@@ -1677,6 +1881,98 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 **Trade-offs.** Pinning means you must update on purpose and watch for security fixes. A bot and a regular cadence make that routine.
 
 > **Say it in an interview.** A build should be reproducible. I pin versions and digests, update through reviewed pull requests, and keep a mirror so upstream surprises do not become our incidents.
+
+<a id="dormant-integration-activation"></a>
+### Switching on a dormant integration activates code that never ran in production
+
+*Runnable.* Failure: A config change turns on an integration that has never run in prod. Fix: Start it with a short timeout, safe defaults and a flag, in one environment first.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A config change that enables a dormant integration in every environment at once. | The review stopped at config correctness. The newly activated code was never read, the history of the same change was never searched, and the rollout had no stages. | Purely additive config is not purely additive. Review what it switches on, not what it says. |
+
+**What you see.** A small config change adds an API key or enables an integration. It looked purely additive and the config review passed. Minutes later health checks fail, pods restart and a large share of requests return 5xx. Reverting the config fixes it.
+
+**Why it happens.** The config was correct. What it activated was not. The service had a client library for years, but the code path that connects, polls or takes a lock had never been exercised in production because the key was missing. That path had a bug, such as a blocking initialization with a very long default timeout. A process-wide lock held during startup then freezes every request.
+
+**How to confirm it.** Failures begin right after the config change. Threads blocked in the client init call. Probe failures and restarts across all environments that got the change. Search history for the same change: a previous revert is a strong warning.
+
+**Fix now.** Revert the config. Confirm recovery, then restart anything that cached the bad state.
+
+**Fix for good.** Before approving a config change, ask what code it turns on and when it last ran in production. Read that code. Search for earlier reverts of the same change. Roll out to one non-production environment with a bake time, then one cluster, then the rest. Give every client init a short timeout and a safe fallback. Put the new behavior behind a flag that starts off.
+
+**Trade-offs.** Staged rollouts and bake times slow down a one-line change. That is the cost of not finding out in production. Safe fallbacks can hide a broken integration, so alert when the fallback is used.
+
+> **Say it in an interview.** A config diff is only half of the review. I ask what code path it newly activates, whether it has ever run in production, and what happened the last time someone tried. Then I roll out in stages with a rollback ready.
+
+<a id="standby-drift-failover"></a>
+### Failing over to a standby that quietly drifted
+
+*Runnable.* Failure: Traffic moves to the standby and it runs old code and old config. Fix: Keep the standby in lockstep and send it real traffic regularly.
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A real incident that forces a failover to the standby. | Changes flowed to the active environment only, and nothing compared the two or exercised the standby. | You do not have a standby until you have failed over to it. |
+
+**What you see.** Primary has a problem and you move traffic to the standby cluster, the way the runbook says. Errors go up instead of down. The standby is running an older version, missing a config change or missing a secret.
+
+**Why it happens.** A standby is only as good as its last test. Deploys, config and secrets are applied to the active side first, and the standby gets them later or never. Over weeks the two environments drift. Nobody notices because the standby serves no traffic and no alert compares the two.
+
+**How to confirm it.** A diff of image tags, config and secrets between active and standby. Health of the standby under synthetic traffic. Failover drills that fail or never happen.
+
+**Fix now.** Fail back if possible. Otherwise roll the standby forward to the active version while shifting traffic gradually.
+
+**Fix for good.** Automate promotion of every release to the standby with the same pipeline. Add a drift check that alerts when versions differ for more than a set time. Send a small share of real traffic to the standby all the time, or run scheduled failover drills. Treat both sides as active for config purposes.
+
+**Trade-offs.** Keeping the standby in lockstep costs money and pipeline work. Sending live traffic to it carries a small risk, which is much smaller than finding out during a real failure.
+
+> **Say it in an interview.** An untested standby is a hope, not a plan. I automate drift detection, deploy to both sides the same way and drill failover so the runbook is proven.
+
+<a id="language-upgrade-latent-bug"></a>
+### A language upgrade turns a latent bug into an outage
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A runtime upgrade rolled out to a service with an untested branch. | Rarely executed code had no tests and the upgrade path had no canary. | Code that never runs is not safe. It is just untested. |
+
+**What you see.** After a runtime version bump, one code path starts throwing errors that never happened before. Tests on the happy path passed. The error only shows when a rarely used branch is hit in production.
+
+**Why it happens.** Major language versions change semantics. A well known example is the way some languages separate keyword arguments from positional hashes, so a call that worked now raises an error. Code that rarely runs, such as lock handling or a retry branch, has no tests that reach it.
+
+**How to confirm it.** A new exception type in logs right after the upgrade, always in the same file. Coverage reports that show the failing branch was never tested. Release notes listing breaking changes.
+
+**Fix now.** Fix the call or pin the older runtime until you can. Roll back the upgrade if the blast radius is large.
+
+**Fix for good.** Upgrade in steps with deprecation warnings turned into errors in CI. Measure coverage of rarely used paths and add tests for them. Canary the upgrade on low-risk services first. Keep shared libraries upgraded ahead of the services that use them.
+
+**Trade-offs.** Stepwise upgrades take longer than one jump. Skipping them just moves the cost into an incident.
+
+> **Say it in an interview.** Runtime upgrades expose code that was never exercised. I turn warnings into errors, test the dark corners and canary on low-risk services before the critical ones.
+
+<a id="monitoring-template-blast-radius"></a>
+### One monitoring template change pages two hundred teams
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A change to a shared template. | Central automation was deployed everywhere at once with no staged rollout. | The more leverage a change has, the more careful its rollout must be. |
+
+**What you see.** A shared alert template is updated. Within minutes hundreds of alerts fire across unrelated applications. Everybody is paged and nobody knows what is real.
+
+**Why it happens.** Monitoring as code is powerful because one change applies everywhere. That also means one mistake applies everywhere. A threshold typo, a changed metric name or a new default hits every service that uses the template at once, with no canary and no review by the owners.
+
+**How to confirm it.** A burst of new alerts across unrelated services with the same alert name and the same start time. A recent merge to the shared monitoring repository.
+
+**Fix now.** Revert the template change. Mute the affected alerts and acknowledge in bulk. Tell the on-call channels what happened.
+
+**Fix for good.** Treat shared templates like production code: review, tests that render and validate output, canary on a few services, staged rollout and a one-click revert. Version templates so teams opt in to upgrades. Limit the number of alerts that can change in one deploy.
+
+**Trade-offs.** Staged rollout means a template fix takes days to reach everyone. A safe pace is worth it. Emergency fixes can use a fast path with extra review.
+
+> **Say it in an interview.** Shared automation has a shared blast radius. I put canaries, tests and revert paths in front of every platform-wide change, including monitoring.
 
 ---
 
@@ -1981,6 +2277,144 @@ Scenarios marked *public incident* are based on the published post-mortems linke
 
 > **Say it in an interview.** I keep time in UTC and treat local time as a display concern. I test DST boundaries and make periodic jobs idempotent per period.
 
+<a id="token-audience-confusion"></a>
+### A token meant for one service is accepted by another
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Presenting a valid token to an unintended service. | Validation checked that the token was real, not that it was meant for this service. | A valid token is not a permitted token. Always ask who it is for. |
+
+**What you see.** A pentest or a customer report shows that a token issued for one application works on a different one. In the worst case a user can reach data in a tenant or app they should not.
+
+**Why it happens.** A bearer token says who the user is. It should also say who the token is for and what it allows. If a service checks the signature and expiry but not the audience, issuer, tenant or scope, any valid token from the same issuer will do. Shared signing keys across tenants or apps make this worse.
+
+**How to confirm it.** Tests that present a token from app A to app B. Code that validates only the signature. Logs where the audience claim does not match the service handling the call.
+
+**Fix now.** Add strict audience, issuer and tenant checks to the affected services. Rotate keys if tokens may have been abused. Review logs for cross-use.
+
+**Fix for good.** Centralize token validation in one well tested library. Require audience and scope on every token. Use per-tenant or per-app keys where the model allows. Add negative tests to CI. Run regular external testing.
+
+**Trade-offs.** Strict validation can break clients that relied on loose behavior. Per-tenant keys add key management work.
+
+> **Say it in an interview.** Authentication is more than a valid signature. I validate issuer, audience, expiry, scope and tenant, in one shared library, and I test the negative cases.
+
+<a id="per-tenant-cost-blindness"></a>
+### One tenant costs forty times more than the others
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Growth in a few tenants that use the product very differently from the average. | Cost was tracked per service and per account, never per customer. | You cannot manage margin you cannot see. |
+
+**What you see.** The cloud bill grows faster than revenue. Average cost per customer looks fine. A handful of tenants drive most of the database, bandwidth and log volume, and some of them pay the lowest price.
+
+**Why it happens.** Shared infrastructure hides who uses what. Without tags, metrics and attribution per tenant, you can only see averages. Heavy tenants, abusive integrations and large exports consume disproportionate resources. Pricing then no longer matches cost.
+
+**How to confirm it.** Cost and usage broken down per tenant using request logs, database metrics and storage by tenant. A long tail chart showing the top tenants. Cost per tenant compared with revenue per tenant.
+
+**Fix now.** Find the top consumers. Check for abuse or a runaway integration. Apply rate limits or quotas where appropriate.
+
+**Fix for good.** Attribute cost to tenants using tags and usage metrics. Add per-tenant quotas and fair use limits. Align pricing tiers with the dominant cost drivers. Report unit economics every month.
+
+**Trade-offs.** Attribution takes engineering effort and is never exact for shared components. A good estimate is still much better than an average.
+
+> **Say it in an interview.** Averages hide the expensive customers. I attribute cost per tenant, add quotas and bring the numbers to pricing discussions.
+
+<a id="stale-ownership-routing"></a>
+### Alerts page the wrong team because ownership data is stale
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A reorg or a service move without an update to routing data. | Ownership lived in a separate system that nobody had a reason to keep current. | An alert is only useful if it reaches someone who can act on it. |
+
+**What you see.** A critical alert pages a team that no longer owns the service. It bounces between teams for forty minutes. The right people join late and the incident is longer than it needed to be.
+
+**Why it happens.** Routing depends on data about who owns what. Teams reorganize, services move and the inventory is not updated. The alert is correct, the pager worked and the routing table was wrong. Time is lost in handoffs.
+
+**How to confirm it.** Alerts acknowledged then reassigned many times. Time from alert to the first correct responder. Services whose owner field is empty or points at a closed team.
+
+**Fix now.** Page the right team directly and fix the routing for that service. Bring in a known escalation path for unknown owners.
+
+**Fix for good.** Ownership as code, stored next to the service and checked in CI. A catalog that is the source for routing. A periodic review that flags stale owners. A default escalation for anything without an owner. Measure time to the right responder.
+
+**Trade-offs.** Keeping ownership data accurate takes a little work from every team. It saves far more during incidents.
+
+> **Say it in an interview.** Alert routing is a data quality problem. I keep ownership in code, review it regularly and measure time to the correct responder.
+
+<a id="synthetic-green-users-failing"></a>
+### Synthetic checks are green while customers cannot check out
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A failure in a part of the product that the checks do not cover. | Monitoring was designed around components, not around what customers are trying to do. | Green dashboards are only as honest as the questions they ask. |
+
+**What you see.** Every uptime check is green. Social media and support say the site is broken. The checks only load the home page, which is served from a CDN cache.
+
+**Why it happens.** A check measures what it tests, not what customers do. A simple GET of a cached page proves the CDN works. It does not prove that search, login, cart or payment works. Checks from one location miss regional problems.
+
+**How to confirm it.** Real user monitoring and business metrics (orders per minute) drop while synthetics stay green. Checks that do not authenticate or write data. Checks from a single region.
+
+**Fix now.** Declare the incident from the customer evidence and not from the dashboard. Find the failing step with a manual test.
+
+**Fix for good.** Synthetic journeys that walk key flows end to end, including login and checkout with test accounts. Run from several regions. Add real user monitoring and business KPIs such as orders per minute and alert on them. Define SLIs from the user journey.
+
+**Trade-offs.** End to end checks are more brittle and need test accounts and test payments. Keep them few and valuable and fix flakes quickly.
+
+> **Say it in an interview.** I alert on user journeys and business outcomes, not only on uptime of a page. Orders per minute is one of my best alerts.
+
+<a id="monitoring-system-down"></a>
+### The monitoring system is down and nobody knows
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A credential expiry or a collector failure in the monitoring pipeline. | Silence was treated as health and the monitoring stack had no monitoring of its own. | Alert on the absence of signals, not only on bad signals. |
+
+**What you see.** Everything looks calm for an hour. Then customers report a problem, and the team finds that the alerting pipeline stopped long before. No alert fired because the thing that sends alerts was broken.
+
+**Why it happens.** Alerting is a system with its own failure modes: agents, collectors, rules, notification channels and credentials. When it fails silently, silence looks like health. The more teams depend on it, the worse the surprise.
+
+**How to confirm it.** A heartbeat or dead man's switch alert that must fire constantly and pages when it stops. Metrics freshness checks. Agent counts and ingestion lag.
+
+**Fix now.** Restore the pipeline and review the gap for missed incidents. Use a secondary channel to ask teams to check their services.
+
+**Fix for good.** A dead man's switch through an independent path. Alerts on ingestion lag and on missing data. A small second monitoring path for the most critical signals. Treat the monitoring stack as a tier-0 service with its own SLO and on-call.
+
+**Trade-offs.** A second path costs money and adds some noise. For the few signals that decide if you are blind, it is worth it.
+
+> **Say it in an interview.** Who watches the watchers? I add a heartbeat through an independent path and treat the monitoring stack like production, with an SLO.
+
+<a id="alert-ticket-storm"></a>
+### One outage creates four hundred tickets
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| Failure of a shared component. | Monitoring grew tool by tool with no model of how the systems depend on each other. | During an outage, fewer and better alerts beat more alerts. |
+
+**What you see.** A network device fails and every service behind it alerts. Four hundred tickets open in minutes, each for a different system. The service desk is buried and the real fault is hard to find.
+
+**Why it happens.** Each tool raises its own event without knowing about the others. Without correlation by topology or by time, a single root cause turns into hundreds of symptoms. Humans then triage each one, and sometimes fix the wrong one.
+
+**How to confirm it.** Many alerts from different services within a short window. A shared dependency such as the same device, zone or database behind all of them.
+
+**Fix now.** Group by the likely root cause, open one major incident and link the rest to it. Suppress duplicate symptom tickets.
+
+**Fix for good.** Event correlation using topology and dependency data. Parent child alert relationships so that downstream alerts are suppressed when the parent is down. Deduplicate by fingerprint. Keep a service map up to date. Tune what creates a ticket versus what stays a dashboard signal.
+
+**Trade-offs.** Suppression can hide a second, independent problem. Keep suppressed alerts visible in a secondary view and review the rules often.
+
+> **Say it in an interview.** I reduce noise by correlating symptoms to one cause, using dependency data, and I keep suppressed alerts visible so nothing real is hidden.
+
 ---
 
 ## Famous public incidents
@@ -2280,3 +2714,49 @@ Sources: <https://www.atlassian.com/engineering/post-incident-review-april-2022-
 **Trade-offs.** Early updates can be wrong. Say what you know, what you do not know yet, and when you will update again.
 
 > **Say it in an interview.** Communication is part of the fix. I separate the comms lead from the commander, update on a fixed schedule, say what we know and do not know, and publish an honest summary afterwards.
+
+<a id="ai-incident-agent-wrong"></a>
+### The AI triage agent gives a confident wrong answer
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| An incident whose cause lies outside the agent's data sources. | The tool optimized for a quick, fluent answer and did not expose what it did not know. | Speed without evidence is just a faster way to be wrong. |
+
+**What you see.** An automated assistant summarizes an incident and names a root cause within a minute. The engineers follow it and lose half an hour. The real cause was in a system the agent could not see.
+
+**Why it happens.** Language models produce fluent answers even when the evidence is missing. An agent that reads only some data sources will explain the incident using those sources. It will not say that a source was unavailable unless it was built to. The summary reads like a conclusion, and people anchor on it.
+
+**How to confirm it.** Agent answers that cite no evidence or only one source. Disagreement between the summary and the raw graphs. A review of past incidents where the agent was wrong and why.
+
+**Fix now.** Treat the output as a hypothesis. Check the claim against the raw data. Tell the team which sources the agent did not read.
+
+**Fix for good.** Make the agent list the sources it checked and the ones it could not reach. Require links to evidence for each claim. Show confidence honestly. Keep humans in charge of declaring a root cause. Evaluate the agent on past incidents and track its misses. Give it read-only access.
+
+**Trade-offs.** Evidence requirements make answers longer and slower. They also make the tool trustworthy, and a tool nobody trusts is worth nothing.
+
+> **Say it in an interview.** I use AI to speed up triage, not to decide. It must show its evidence and its blind spots, it is read-only, and a person owns the conclusion.
+
+<a id="peak-freeze-and-readiness"></a>
+### Peak season is coming. What do you do in the eight weeks before?
+
+*Explained.*
+
+| Trigger | Underlying root cause | Lesson learned |
+|---|---|---|
+| A predictable yearly traffic peak. | Preparation was left until the last weeks and did not cover third parties and people. | Predictable peaks are an opportunity. The only surprise should be how boring it was. |
+
+**What you see.** The business has a yearly traffic peak that brings a large share of revenue. Past peaks had incidents. Leadership asks whether this one will be different.
+
+**Why it happens.** Peaks expose every weak spot at once: capacity limits, third-party quotas, slow queries and fragile releases. Risk comes from the change you ship right before the peak and the load pattern you have never seen. Hope is not a plan.
+
+**How to confirm it.** Load test results versus forecast. A list of dependencies and their quotas. Error budget remaining. The number of risky changes in flight.
+
+**Fix now.** Start with a forecast and a load test at 1.5 times of it. Fix the top three bottlenecks. Agree on a change freeze with a clear exception process.
+
+**Fix for good.** A readiness checklist: capacity, third-party limits, runbooks, on-call staffing, a war room plan, dashboards for the business view and a rollback plan for each release. Bank error budget by doing risky migrations in quiet months. Run game days. Review after the peak and feed lessons into next year.
+
+**Trade-offs.** A change freeze slows delivery and can delay important fixes. Allow exceptions for reliability and security work and keep the process light.
+
+> **Say it in an interview.** I treat peak as a project: forecast, load test, fix bottlenecks, freeze risky change, rehearse and staff. Afterwards I review and improve.

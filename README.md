@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/velumal09/resilience-lab/actions/workflows/ci.yml)
 
-**Learn SRE by breaking things.** 92 real incident patterns explained in depth, 36 of them runnable with live charts. For each one you get what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer.
+**Learn SRE by breaking things.** 112 real incident patterns explained in depth, 38 of them runnable with live charts. For each one you get what you see, the trigger, the underlying root cause, why it happens, how to confirm it, the fix now, the fix for good, the trade-offs, the lesson learned and a short interview answer.
 
 **[Open the live lab](https://velumal09.github.io/resilience-lab/)** or read everything in [SCENARIOS.md](SCENARIOS.md).
 
@@ -14,7 +14,7 @@ Everyone says "add retries and a circuit breaker". Fewer people can say when ret
 
 | Mode | What it is | Good for |
 |---|---|---|
-| **Learn** | A searchable library of 92 scenarios. Open one to read the full write-up. Runnable ones have a live console: replay the failure, replay with the fix on, or flip the fix while it runs. | Studying a concept in depth |
+| **Learn** | A searchable library of 112 scenarios. Open one to read the full write-up. Runnable ones have a live console: replay the failure, replay with the fix on, or flip the fix while it runs. | Studying a concept in depth |
 | **Fix-it quiz** | You are on call. A random incident starts, the clock runs, the error budget burns. You read the page, flip fix switches (they act on the live system) and take hints if stuck. Fix it and the graphs recover. You score points for speed, few hints and few wrong guesses. | Testing yourself, interview practice |
 | **Sandbox** | No goal. Inject any of 26 faults, turn any of 35 fixes on and off, change traffic, message rate and latency. | Building intuition |
 
@@ -69,7 +69,7 @@ Same service (4 replicas at 70% load), a few minutes after the break:
 ## Design notes
 
 - `docs/sim.js` is a pure, deterministic model. One tick is one minute of incident time, there is no randomness, so a scenario always gives the same result and is easy to test. It models replicas, a thread pool and a third-party dependency (Little's law), a cache, a database with a connection limit, DNS, NAT, a queue with consumers, deploys, zones and tenants.
-- `docs/scenarios.js` is the catalog, `docs/insights.js` holds the trigger, root cause and lesson for the first batch, and `docs/batch2.js` holds the second batch with those fields inline. `docs/app.js` is the UI, plain JavaScript with no build step and no dependencies.
+- `docs/scenarios.js` is the catalog, `docs/insights.js` holds the trigger, root cause and lesson for the first batch, and `docs/batch2.js` and `docs/batch3.js` hold later batches with those fields inline. `docs/app.js` is the UI, plain JavaScript with no build step and no dependencies.
 - Runnable scenarios carry their own break, fix and pass or fail thresholds. The tests run every one twice, broken and fixed, and check that the break hurts and the fix works, so the story and the model cannot drift apart. They also check that every entry has all the explanation fields, that famous incidents cite a source, and that the prose has no semicolons.
 - `SCENARIOS.md` is generated from the catalog (`npm run docs`).
 - It is a teaching model. It shows the shape of failures and why fixes work. It is not a capacity planning tool and the numbers are not predictions.

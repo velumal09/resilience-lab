@@ -1,5 +1,6 @@
 import { INSIGHTS } from "./insights.js";
 import { MORE } from "./batch2.js";
+import { BATCH3 } from "./batch3.js";
 
 // Scenario catalog. Each entry explains one real failure: what you see, why it happens,
 // how to confirm it, the fix now, the fix for good, and the trade-off.
@@ -777,7 +778,7 @@ export const SCENARIOS = [
   },
 ];
 
-SCENARIOS.push(...MORE);
+SCENARIOS.push(...MORE, ...BATCH3);
 
 // Merge trigger, root cause, lesson and sources from insights.js
 for (const sc of SCENARIOS) Object.assign(sc, INSIGHTS[sc.id] || {});

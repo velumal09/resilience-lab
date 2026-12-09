@@ -42,7 +42,7 @@ export const CONTROLS = {
   probeFix: false, clientLimiter: false, diskFix: false, rebalance: false, waf: false,
   certRenew: false, readYourWrites: false, failOpen: false, memFix: false,
   fencing: false, oobAccess: false, deployVerify: false, shardSplit: false, backpressure: false,
-  imageCache: false, meshFix: false, jitterBackoff: false, hotKeyFix: false, tlsResume: false, jobIsolate: false,
+  imageCache: false, meshFix: false, jitterBackoff: false, hotKeyFix: false, tlsResume: false, jobIsolate: false, safeInit: false, standbySync: false,
 };
 
 export function createState(cfg = {}) {
@@ -172,6 +172,8 @@ export function step(s, ctl = {}) {
   const shardFail = f.hotPartition && !k.shardSplit ? 0.25 : 0;
   const meshFail = f.meshCert && !k.meshFix ? 0.3 : 0;
   const hotKeyFail = f.hotKey && !k.hotKeyFix ? 0.2 : 0;
+  const initFail = f.sdkInitHang && !k.safeInit ? 0.6 : 0;
+  const driftFail = f.standbyDrift && !k.standbySync ? 0.4 : 0;
 
   // ---- DNS and NAT
   const lookups = (f.dnsAmplify ? 6 : 1) / (k.nodeLocalDns ? 8 : 1);
@@ -182,7 +184,7 @@ export function step(s, ctl = {}) {
   const inner = capacity > 0
     ? 1 - (1 - dbFail) * (1 - overloadFail) * (1 - transient) * (1 - threadFail)
         * (1 - carrierFail) * (1 - deployFail) * (1 - dnsFail) * (1 - natFail)
-        * (1 - diskFail) * (1 - lagFail) * (1 - certFail) * (1 - splitFail) * (1 - partialFail) * (1 - shardFail) * (1 - meshFail) * (1 - hotKeyFail)
+        * (1 - diskFail) * (1 - lagFail) * (1 - certFail) * (1 - splitFail) * (1 - partialFail) * (1 - shardFail) * (1 - meshFail) * (1 - hotKeyFail) * (1 - initFail) * (1 - driftFail)
     : 1;
   const shedAll = (shed + shedLoad) / Math.max(1, load);
   const userFail = clamp01(shedAll + (1 - shedAll) * inner);

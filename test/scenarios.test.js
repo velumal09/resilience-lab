@@ -14,7 +14,7 @@ test("catalog is well formed", () => {
     assert.ok(CATEGORIES.includes(s.category), `${s.id}: unknown category`);
     for (const f of FIELDS) assert.ok(s[f] && s[f].length > (["fixNow", "trigger", "lesson"].includes(f) ? 20 : 40), `${s.id}: ${f} is missing or too short`);
   }
-  assert.ok(SCENARIOS.length >= 90);
+  assert.ok(SCENARIOS.length >= 110);
 });
 
 test("prose has no semicolons", () => {
